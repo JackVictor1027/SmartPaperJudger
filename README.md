@@ -1,5 +1,16 @@
 # 项目结构
 
+前端Vue 3: port - 5173
+```bash
+cd frontend
+npm install
+npm run dev
+```
+后端fastapi: port - 8000
+```bash
+uvicorn main:app --reload
+```
+
 ## 后端（Flask+MySQL+NLP）
 ```
 ├── app/                          # 主应用目录
