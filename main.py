@@ -1,14 +1,34 @@
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Literal
+from sqlalchemy.ext.asyncio import AsyncSession
+from contextlib import asynccontextmanager
+import logging
 
-app = FastAPI()
+from database import init_db, close_db, get_session
+from database.queries import TeacherQuery, StudentQuery
 
-# 添加 CORS 中间件
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """应用生命周期管理"""
+    init_db(echo=False)
+    logger.info("Application started")
+    yield
+    await close_db()
+    logger.info("Application shutdown")
+
+
+app = FastAPI(title="SmartPaperJudger API", lifespan=lifespan)
+
+# CORS 中间件
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],  # Vue3 默认开发端口
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -33,16 +53,22 @@ async def say_hello(name: str):
 
 
 @app.post("/teacher/login")
-async def teacher_login(request: LoginRequest):
-    # TODO: 实际项目中应该验证密码和从数据库查询用户信息
-    if request.username == "teacher" and request.password == "123456":
+async def teacher_login(
+    request: LoginRequest,
+    session: AsyncSession = Depends(get_session)
+):
+    """教师登录"""
+    teacher_query = TeacherQuery(session)
+    teacher = await teacher_query.find_by_name(request.username)
+
+    if teacher and await teacher_query.verify_password(teacher["id"], request.password):
         return {
-            "access_token": "mock_token_" + request.username,
+            "access_token": f"teacher_token_{teacher['id']}",
             "token_type": "bearer",
             "user": {
-                "id": 1,
-                "username": request.username,
-                "name": "教师用户",
+                "id": teacher["id"],
+                "username": teacher["name"],
+                "name": teacher["name"],
                 "role": "teacher"
             }
         }
@@ -57,16 +83,22 @@ async def teacher_logout():
     return {"message":"student logout!"}
 
 @app.post("/student/login")
-async def student_login(request: LoginRequest):
-    # TODO: 实际项目中应该验证密码和从数据库查询用户信息
-    if request.username == "student" and request.password == "123456":
+async def student_login(
+    request: LoginRequest,
+    session: AsyncSession = Depends(get_session)
+):
+    """学生登录"""
+    student_query = StudentQuery(session)
+    student = await student_query.find_by_sid(request.username)
+
+    if student and await student_query.verify_password(student["id"], request.password):
         return {
-            "access_token": "mock_token_" + request.username,
+            "access_token": f"student_token_{student['id']}",
             "token_type": "bearer",
             "user": {
-                "id": 2,
-                "username": request.username,
-                "name": "学生用户",
+                "id": student["id"],
+                "username": student["sid"],
+                "name": student["name"],
                 "role": "student"
             }
         }
