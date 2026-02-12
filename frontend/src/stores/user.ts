@@ -29,9 +29,9 @@ export const useUserStore = defineStore('user', () => {
     return response
   }
 
-  async function logout() {
+  async function logout(role: string) {
     try {
-      await authApi.logout()
+      await authApi.logout(role)
     } finally {
       // 清除本地状态
       token.value = ''

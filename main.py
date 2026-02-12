@@ -48,6 +48,13 @@ async def teacher_login(request: LoginRequest):
         }
     raise HTTPException(status_code=401, detail="用户名或密码错误")
 
+@app.post("/teacher/logout")
+async def teacher_logout():
+    return {"message":"teacher logout!"}
+
+@app.post("/student/logout")
+async def teacher_logout():
+    return {"message":"student logout!"}
 
 @app.post("/student/login")
 async def student_login(request: LoginRequest):

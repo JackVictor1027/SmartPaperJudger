@@ -27,6 +27,30 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '教师控制台' }
       },
       {
+        path: 'question-banks',
+        name: 'TeacherQuestionBanks',
+        component: () => import('@/views/teacher/QuestionBankView.vue'),
+        meta: { title: '试题管理' }
+      },
+      {
+        path: 'student-grades',
+        name: 'TeacherStudentGrades',
+        component: () => import('@/views/teacher/StudentGradesView.vue'),
+        meta: { title: '学生成绩管理' }
+      },
+      {
+        path: 'analytics',
+        name: 'TeacherAnalytics',
+        component: () => import('@/views/teacher/AnalyticsView.vue'),
+        meta: { title: '数据统计与分析' }
+      },
+      {
+        path: 'cheating',
+        name: 'TeacherCheating',
+        component: () => import('@/views/teacher/CheatingView.vue'),
+        meta: { title: '作弊监测' }
+      },
+      {
         path: 'exams',
         name: 'TeacherExams',
         component: () => import('@/views/teacher/ExamsView.vue'),
@@ -69,7 +93,7 @@ const routes: RouteRecordRaw[] = [
         path: 'exams',
         name: 'StudentExams',
         component: () => import('@/views/student/ExamsView.vue'),
-        meta: { title: '可参加的考试' }
+        meta: { title: '现有考试' }
       },
       {
         path: 'exams/:id',
@@ -81,13 +105,25 @@ const routes: RouteRecordRaw[] = [
         path: 'results',
         name: 'StudentResults',
         component: () => import('@/views/student/ResultsView.vue'),
-        meta: { title: '考试结果' }
+        meta: { title: '考试记录与成绩' }
       },
       {
         path: 'feedback',
         name: 'StudentFeedback',
         component: () => import('@/views/student/FeedbackView.vue'),
-        meta: { title: '学习反馈' }
+        meta: { title: '个性化学习反馈' }
+      },
+      {
+        path: 'cheating',
+        name: 'StudentCheating',
+        component: () => import('@/views/student/CheatingView.vue'),
+        meta: { title: '作弊记录与处罚' }
+      },
+      {
+        path: 'tutor',
+        name: 'StudentTutor',
+        component: () => import('@/views/student/TutorView.vue'),
+        meta: { title: 'AI助教' }
       }
     ]
   },

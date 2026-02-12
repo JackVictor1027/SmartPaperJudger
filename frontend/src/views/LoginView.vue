@@ -37,7 +37,7 @@ const handleLogin = async () => {
 
     const redirect = (route.query.redirect as string) || undefined
     if (loginForm.role === 'teacher') {
-      router.push({ name: 'TeacherDashboard' })
+      router.push({ name: 'TeacherQuestionBanks' })
     } else {
       router.push(redirect || { name: 'StudentDashboard' })
     }

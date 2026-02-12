@@ -10,6 +10,11 @@ npm run dev
 ```bash
 uvicorn main:app --reload
 ```
+PostgreSQL Server
+运行db.sql
+```bash
+port: 5433
+```
 
 ## 后端（Flask+MySQL+NLP）
 ```

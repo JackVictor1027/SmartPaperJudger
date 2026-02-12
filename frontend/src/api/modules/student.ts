@@ -1,5 +1,5 @@
 import { request } from '../client'
-import type { Exam, ExamRecord, LearningFeedback, CheatingRecord, AppealRecord } from '@/types'
+import type { Exam, ExamRecord, ExamRecordWithDetails, LearningFeedback, FeedbackRecord, CheatingRecord, AppealRecord } from '@/types'
 
 // 学生端 API
 export const studentApi = {
@@ -31,6 +31,21 @@ export const studentApi = {
   // 获取考试反馈报告
   getFeedback(examId: number) {
     return request.get<LearningFeedback>(`/student/feedback/${examId}`)
+  },
+
+  // 获取反馈记录列表
+  getFeedbackRecords() {
+    return request.get<FeedbackRecord[]>('/student/feedback/records')
+  },
+
+  // 下载学习反馈PDF
+  downloadFeedbackPdf(examId: number) {
+    return request.get(`/student/feedback/${examId}/pdf`, { responseType: 'blob' })
+  },
+
+  // 获取考试记录列表
+  getExamRecords() {
+    return request.get<ExamRecordWithDetails[]>('/student/records')
   },
 
   // 获取作弊记录

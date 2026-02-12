@@ -10,7 +10,8 @@ export const authApi = {
   },
 
   // 用户登出
-  logout() {
-    return request.post('/logout')
+  logout(role:string) {
+    const path = role === 'teacher' ? '/teacher/logout' : '/student/logout'
+    return request.post(path)
   }
 }

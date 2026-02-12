@@ -4,24 +4,30 @@ import { useUserStore } from '@/stores/user'
 import {
   HomeFilled,
   Document,
-  Edit,
   DataAnalysis,
   User,
-  SwitchButton
+  SwitchButton,
+  FolderOpened,
+  Notebook,
+  TrendCharts,
+  Warning
 } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const userStore = useUserStore()
 
 const handleLogout = async () => {
-  await userStore.logout()
+  await userStore.logout('teacher')
   router.push({ name: 'Login' })
 }
 
 const menuItems = [
   { path: '/teacher/dashboard', icon: HomeFilled, title: '控制台' },
-  { path: '/teacher/exams', icon: Document, title: '考试管理' },
-  { path: '/teacher/analytics', icon: DataAnalysis, title: '数据分析' }
+  { path: '/teacher/question-banks', icon: FolderOpened, title: '试题管理' },
+  { path: '/teacher/student-grades', icon: Notebook, title: '学生成绩管理' },
+  { path: '/teacher/exams', icon: Document, title: '考试组织' },
+  { path: '/teacher/analytics', icon: TrendCharts, title: '数据统计与分析' },
+  { path: '/teacher/cheating', icon: Warning, title: '作弊监测' }
 ]
 </script>
 
@@ -38,19 +44,15 @@ const menuItems = [
         router
         class="sidebar-menu"
       >
-        <el-menu-item index="/teacher/dashboard">
-          <el-icon><HomeFilled /></el-icon>
-          <span>控制台</span>
-        </el-menu-item>
-
-        <el-menu-item index="/teacher/exams">
-          <el-icon><Document /></el-icon>
-          <span>考试管理</span>
-        </el-menu-item>
-
-        <el-menu-item index="/teacher/analytics">
-          <el-icon><DataAnalysis /></el-icon>
-          <span>数据分析</span>
+        <el-menu-item
+          v-for="item in menuItems"
+          :key="item.path"
+          :index="item.path"
+        >
+          <el-icon>
+            <component :is="item.icon" />
+          </el-icon>
+          <span>{{ item.title }}</span>
         </el-menu-item>
       </el-menu>
 

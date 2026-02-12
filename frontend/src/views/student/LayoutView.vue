@@ -7,16 +7,25 @@ import {
   TrendCharts,
   ChatDotRound,
   User,
-  SwitchButton
+  SwitchButton, FolderOpened, Notebook, Warning
 } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const userStore = useUserStore()
 
 const handleLogout = async () => {
-  await userStore.logout()
+  await userStore.logout('student')
   router.push({ name: 'Login' })
 }
+
+const menuItems = [
+  { path: '/student/dashboard', icon: HomeFilled, title: '控制台' },
+  { path: '/student/exams', icon: FolderOpened, title: '现有考试' },
+  { path: '/student/results', icon: Notebook, title: '考试记录与成绩' },
+  { path: '/student/feedback', icon: Document, title: '个性化学习反馈' },
+  { path: '/student/cheating', icon: Warning, title: '作弊记录与处罚' },
+  { path: '/student/tutor', icon: TrendCharts, title: 'AI助教' },
+]
 </script>
 
 <template>
@@ -32,26 +41,42 @@ const handleLogout = async () => {
         router
         class="sidebar-menu"
       >
-        <el-menu-item index="/student/dashboard">
-          <el-icon><HomeFilled /></el-icon>
-          <span>控制台</span>
-        </el-menu-item>
-
-        <el-menu-item index="/student/exams">
-          <el-icon><Document /></el-icon>
-          <span>可参加的考试</span>
-        </el-menu-item>
-
-        <el-menu-item index="/student/results">
-          <el-icon><TrendCharts /></el-icon>
-          <span>考试结果</span>
-        </el-menu-item>
-
-        <el-menu-item index="/student/feedback">
-          <el-icon><ChatDotRound /></el-icon>
-          <span>学习反馈</span>
+        <el-menu-item
+          v-for="item in menuItems"
+          :key="item.path"
+          :index="item.path"
+        >
+          <el-icon>
+            <component :is="item.icon" />
+          </el-icon>
+          <span>{{ item.title }}</span>
         </el-menu-item>
       </el-menu>
+<!--      <el-menu-->
+<!--        :default-active="$route.path"-->
+<!--        router-->
+<!--        class="sidebar-menu"-->
+<!--      >-->
+<!--        <el-menu-item index="/student/dashboard">-->
+<!--          <el-icon><HomeFilled /></el-icon>-->
+<!--          <span>控制台</span>-->
+<!--        </el-menu-item>-->
+
+<!--        <el-menu-item index="/student/exams">-->
+<!--          <el-icon><Document /></el-icon>-->
+<!--          <span>现有考试</span>-->
+<!--        </el-menu-item>-->
+
+<!--        <el-menu-item index="/student/results">-->
+<!--          <el-icon><TrendCharts /></el-icon>-->
+<!--          <span>考试记录与成绩</span>-->
+<!--        </el-menu-item>-->
+
+<!--        <el-menu-item index="/student/feedback">-->
+<!--          <el-icon><ChatDotRound /></el-icon>-->
+<!--          <span>个性化学习反馈</span>-->
+<!--        </el-menu-item>-->
+<!--      </el-menu>-->
 
       <div class="sidebar-footer">
         <div class="user-info">
