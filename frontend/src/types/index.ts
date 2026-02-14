@@ -196,6 +196,7 @@ export interface QuestionBankRequest {
   author_id: number
   name: string
   description: string
+  questions:QuestionForm[]
 }
 
 // 题库导入请求

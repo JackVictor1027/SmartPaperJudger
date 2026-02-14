@@ -353,9 +353,13 @@ class BaseQuery:
 
         if returning:
             sql += f" RETURNING {returning}"
-            return await self.execute(sql, params, fetch="all")
+            result = await self.execute(sql, params, fetch="all")
+            await self._session.commit()
+            return result
         else:
-            return await self.execute(sql, params, fetch="none")
+            result = await self.execute(sql, params, fetch="none")
+            await self._session.commit()
+            return result
 
     async def delete(
         self,
@@ -383,9 +387,13 @@ class BaseQuery:
 
         if returning:
             sql += f" RETURNING {returning}"
-            return await self.execute(sql, params, fetch="all")
-
-        return await self.execute(sql, params, fetch="none")
+            result = await self.execute(sql, params, fetch="all")
+            await self._session.commit()
+            return result
+        else:
+            result = await self.execute(sql, params, fetch="none")
+            await self._session.commit()
+            return result
 
     async def paginate(
         self,

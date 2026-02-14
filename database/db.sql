@@ -48,7 +48,6 @@ CREATE TABLE question (
     description TEXT NOT NULL,
     answer TEXT NOT NULL,
     type VARCHAR(20) NOT NULL,
-    point INT NOT NULL DEFAULT 1,
     bank_id INT NOT NULL,
     FOREIGN KEY (bank_id) REFERENCES question_bank(id) ON DELETE CASCADE
 );
@@ -57,7 +56,6 @@ COMMENT ON COLUMN question.pid IS '题目编号';
 COMMENT ON COLUMN question.description IS '题目描述';
 COMMENT ON COLUMN question.answer IS '标准答案（可为JSON格式，支持多选/填空等）';
 COMMENT ON COLUMN question.type IS '题目类型：single_choice, multi_choice, short_answer, code 等';
-COMMENT ON COLUMN question.point IS '分值';
 COMMENT ON COLUMN question.bank_id IS '所属题库ID';
 
 -- 考试表

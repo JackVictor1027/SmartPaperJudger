@@ -16,6 +16,12 @@ class QuestionBank(BaseModel):
     name: str
     description: str
 
+class QuestionUpdate(BaseModel):
+    description:str
+    bank_id: int
+    type: str
+    answer: dict
+
 class TeacherQuery(BaseQuery):
     """教师数据访问类"""
 
@@ -122,14 +128,73 @@ class TeacherCreate(BaseQuery):
     def __init__(self,session: AsyncSession):
         super().__init__(session)
 
+    """
+    创建题库
+    :param question_bank:
+    :return:
+    """
     async def create_question_bank(self,question_bank: QuestionBank):
-        """
-        创建题库
-        :param question_bank:
-        :return:
-        """
         return await self.insert(
             "question_bank",
             {"author_id":question_bank.author_id,"name":question_bank.name,"description":question_bank.description},
             returning="*"
         )
+
+    """
+    删除题库
+    :param bank_id:
+    :return 
+    """
+    async def delete_question_bank(self,question_bank_id: int):
+        from ..base import QueryCondition, QueryOptions
+        return await self.delete(
+            "question_bank",
+            QueryOptions(conditions=[QueryCondition(field="id", value=question_bank_id)]),
+            returning="*"
+        )
+
+    async def update_question_bank(self, bank_id: int, question_bank: QuestionBank):
+        """
+        更新题库
+        :param bank_id: 题库ID
+        :param question_bank: 题库数据
+        :return:
+        """
+        from ..base import QueryCondition, QueryOptions
+
+        return await self.update(
+            "question_bank",
+            {"name": question_bank.name, "description": question_bank.description},
+            QueryOptions(conditions=[QueryCondition(field="id", value=bank_id)]),
+            returning="*"
+        )
+
+    async def update_question(self,question_id:int,question:QuestionUpdate):
+        """
+        更新题目
+        :param question_id:
+        :return:
+        """
+        from ..base import QueryCondition, QueryOptions
+
+        return await self.update(
+            "question",
+            {"description":question.description,"answers":question.answers,"type":question.type},
+            QueryOptions(conditions=[QueryCondition(field="id", value=question_id)]),
+            returning="*"
+        )
+
+    async def delete_question(self,question_id:int):
+        """
+        删除题目
+        :param question_id: 题目ID
+        :return: 删除的记录数
+        """
+        from ..base import QueryCondition, QueryOptions
+
+        result = await self.delete(
+            "question",
+            QueryOptions(conditions=[QueryCondition(field="id", value=question_id)]),
+            returning="id"
+        )
+        return result

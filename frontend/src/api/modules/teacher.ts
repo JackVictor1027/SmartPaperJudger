@@ -1,5 +1,5 @@
 import { request } from '../client'
-import type { Exam, ExamRecord, QuestionBank, QuestionBankRequest, StudentGrade, GradeStatistics, GradeFilterRequest, AnalyticsData, AnalyticsFilterRequest, CheatingRecord, PageResponse } from '@/types'
+import type { Exam, ExamRecord, QuestionBank, QuestionBankRequest, QuestionForm, StudentGrade, GradeStatistics, GradeFilterRequest, AnalyticsData, AnalyticsFilterRequest, CheatingRecord, PageResponse } from '@/types'
 
 // 教师端 API
 export const teacherApi = {
@@ -68,7 +68,9 @@ export const teacherApi = {
 
   // 批量删除题库
   batchDeleteQuestionBanks(bankIds: number[]) {
-    return request.post('/teacher/question-banks/batch-delete', { ids: bankIds })
+    for (const bankId of bankIds){
+      this.deleteQuestionBank(bankId)
+    }
   },
 
   // 导入题库
@@ -78,6 +80,27 @@ export const teacherApi = {
     return request.post<QuestionBank>('/teacher/question-banks/import', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
+  },
+
+  // ========== 题目相关 API ==========
+  // 创建题目
+  createQuestion(data: QuestionForm) {
+    return request.post('/teacher/questions/create', data)
+  },
+
+  // 更新题目
+  updateQuestion(questionId: number, data: QuestionForm) {
+    return request.put(`/teacher/questions/${questionId}`, data)
+  },
+
+  // 删除题目
+  deleteQuestion(questionId: number) {
+    return request.delete(`/teacher/questions/${questionId}`)
+  },
+
+  // 获取题库中的题目列表
+  getQuestions(bankId: number) {
+    return request.get<QuestionForm[]>(`/teacher/question-banks/${bankId}/questions`)
   },
 
   // ========== 学生成绩相关 API ==========

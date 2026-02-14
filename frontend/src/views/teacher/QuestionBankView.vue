@@ -34,7 +34,8 @@ const currentEditId = ref<number | null>(null)
 const form = reactive<QuestionBankRequest>({
   author_id:userStore.userInfo.id,
   name: '',
-  description: ''
+  description: '',
+  questions:[]
 })
 
 // 表单验证规则
@@ -109,7 +110,7 @@ const openCreateDialog = () => {
 }
 
 // 打开编辑对话框
-const openEditDialog = (bank: QuestionBank) => {
+const openEditDialog = async (bank: QuestionBank) => {
   dialogMode.value = 'edit'
   dialogTitle.value = '编辑题库'
   form.name = bank.name
@@ -117,6 +118,12 @@ const openEditDialog = (bank: QuestionBank) => {
   currentEditId.value = bank.id
   questions.value = []
   // TODO: 从后端加载题库中的题目
+  try {
+    const response = await teacherApi.getQuestions(bank.id)
+    questions.value = response
+  } catch (error) {
+    ElMessage.error('加载题目列表失败')
+  }
   dialogVisible.value = true
 }
 
@@ -175,9 +182,24 @@ const submitQuestionForm = () => {
 }
 
 // 删除题目
-const deleteQuestion = (index: number) => {
+const deleteQuestion = async (index: number) => {
+  const question = questions.value[index]
+
+  // 如果题目已存在数据库中，调用后端 API 删除
+  if (question.id) {
+    try {
+      await teacherApi.deleteQuestion(question.id)
+      ElMessage.success('删除成功')
+    } catch (error) {
+      ElMessage.error('删除失败')
+      return
+    }
+  } else {
+    ElMessage.success('删除成功')
+  }
+
+  // 从本地列表中移除题目
   questions.value.splice(index, 1)
-  ElMessage.success('删除成功')
 }
 
 // 提交表单
@@ -186,13 +208,34 @@ const submitForm = async () => {
   await formRef.value.validate(async (valid: boolean) => {
     if (valid) {
       try {
+        let bankId: number
+
+        // 步骤1: 先提交题库信息（创建或更新）
         if (dialogMode.value === 'create') {
-          await teacherApi.createQuestionBank(form)
-          ElMessage.success('创建成功')
+          const bankResult = await teacherApi.createQuestionBank(form)
+          bankId = bankResult.id
+          ElMessage.success('题库创建成功')
         } else {
-          await teacherApi.updateQuestionBank(currentEditId.value!, form)
-          ElMessage.success('更新成功')
+          bankId = currentEditId.value!
+          await teacherApi.updateQuestionBank(bankId, form)
+          ElMessage.success('题库更新成功')
         }
+
+        // 步骤2: 提交所有题目
+        if (questions.value.length > 0) {
+          for (const question of questions.value) {
+            const questionData = { ...question, bank_id: bankId }
+            if (question.id) {
+              // 更新现有题目
+              await teacherApi.updateQuestion(question.id, questionData)
+            } else {
+              // 创建新题目
+              await teacherApi.createQuestion(questionData)
+            }
+          }
+          ElMessage.success(`成功保存 ${questions.value.length} 道题目`)
+        }
+
         dialogVisible.value = false
         fetchQuestionBanks()
       } catch (error) {
