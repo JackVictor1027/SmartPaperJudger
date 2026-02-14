@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Upload, Delete, Edit } from '@element-plus/icons-vue'
+import { Plus, Upload, Delete, Edit, CirclePlus } from '@element-plus/icons-vue'
 import { teacherApi } from '@/api/modules/teacher'
-import type { QuestionBank, QuestionBankRequest } from '@/types'
+import {useUserStore} from '@/stores/user.ts'
+import type { QuestionBank, QuestionBankRequest, QuestionForm } from '@/types'
+import { QuestionType as QType } from '@/types'
+
+// 拿到用户的localStorage
+const userStore = useUserStore()
 
 // 题库列表数据
 const questionBanks = ref<QuestionBank[]>([])
@@ -27,6 +32,7 @@ const currentEditId = ref<number | null>(null)
 
 // 题库表单
 const form = reactive<QuestionBankRequest>({
+  author_id:userStore.userInfo.id,
   name: '',
   description: ''
 })
@@ -45,6 +51,24 @@ const formRules = {
 
 const formRef = ref()
 
+// 题目列表（在对话框中编辑）
+const questions = ref<QuestionForm[]>([])
+const editingQuestionIndex = ref<number | null>(null)
+
+// 题目对话框
+const questionDialogVisible = ref(false)
+const questionDialogTitle = ref('添加题目')
+
+// 临时题目表单（用于添加/编辑题目）
+const tempQuestion = ref<QuestionForm>({
+  bank_id: 0,
+  type: QType.SINGLE_CHOICE,
+  content: '',
+  options: ['', '', '', ''],
+  correct_answer: '',
+  analysis: ''
+})
+
 // 导入对话框
 const importDialogVisible = ref(false)
 const importFile = ref<File | null>(null)
@@ -58,8 +82,8 @@ const fetchQuestionBanks = async () => {
       page: pagination.page,
       page_size: pagination.page_size
     })
-    questionBanks.value = response.data.items
-    pagination.total = response.data.total
+    questionBanks.value = response.items
+    pagination.total = response.total
   } catch (error) {
     ElMessage.error('获取题库列表失败')
   } finally {
@@ -80,6 +104,7 @@ const openCreateDialog = () => {
   form.name = ''
   form.description = ''
   currentEditId.value = null
+  questions.value = []
   dialogVisible.value = true
 }
 
@@ -90,7 +115,69 @@ const openEditDialog = (bank: QuestionBank) => {
   form.name = bank.name
   form.description = bank.description
   currentEditId.value = bank.id
+  questions.value = []
+  // TODO: 从后端加载题库中的题目
   dialogVisible.value = true
+}
+
+// 打开添加题目对话框
+const openAddQuestionDialog = () => {
+  questionDialogTitle.value = '添加题目'
+  editingQuestionIndex.value = null
+  // 创建新题库时 bank_id 为 0（临时值），编辑时使用 currentEditId
+  const bankId = dialogMode.value === 'create' ? 0 : (currentEditId.value || 0)
+  tempQuestion.value = {
+    bank_id: bankId,
+    type: QType.SINGLE_CHOICE,
+    content: '',
+    options: ['', '', '', ''],
+    correct_answer: '',
+    analysis: ''
+  }
+  questionDialogVisible.value = true
+}
+
+// 打开编辑题目对话框
+const openEditQuestionDialog = (index: number) => {
+  questionDialogTitle.value = '编辑题目'
+  editingQuestionIndex.value = index
+  tempQuestion.value = { ...questions.value[index] }
+  questionDialogVisible.value = true
+}
+
+// 提交题目表单
+const submitQuestionForm = () => {
+  // 手动验证
+  if (!tempQuestion.value.content || tempQuestion.value.content.trim().length < 2) {
+    ElMessage.error('请输入题目内容（至少2个字符）')
+    return
+  }
+  if (!tempQuestion.value.options || tempQuestion.value.options.length !== 4) {
+    ElMessage.error('请设置4个选项')
+    return
+  }
+  if (tempQuestion.value.options.some(v => !v || v.trim() === '')) {
+    ElMessage.error('选项内容不能为空')
+    return
+  }
+  if (!tempQuestion.value.correct_answer) {
+    ElMessage.error('请选择正确答案')
+    return
+  }
+  if (editingQuestionIndex.value === null) {
+    questions.value.push({ ...tempQuestion.value })
+    ElMessage.success('添加成功')
+  } else {
+    questions.value[editingQuestionIndex.value] = { ...tempQuestion.value }
+    ElMessage.success('更新成功')
+  }
+  questionDialogVisible.value = false
+}
+
+// 删除题目
+const deleteQuestion = (index: number) => {
+  questions.value.splice(index, 1)
+  ElMessage.success('删除成功')
 }
 
 // 提交表单
@@ -329,9 +416,118 @@ onMounted(() => {
           />
         </el-form-item>
       </el-form>
+
+      <!-- 题目管理区域 -->
+      <div class="questions-section">
+        <div class="questions-header">
+          <span class="questions-title">题目列表</span>
+          <div class="questions-stats">
+            <el-tag size="small">共 {{ questions.length }} 题</el-tag>
+          </div>
+          <el-button type="primary" :icon="CirclePlus" size="small" @click="openAddQuestionDialog">
+            添加题目
+          </el-button>
+        </div>
+
+        <div class="questions-list">
+          <div v-if="questions.length === 0" class="empty-questions">
+            暂无题目，点击"添加题目"按钮添加
+          </div>
+          <div v-for="(question, index) in questions" :key="index" class="question-item">
+            <div class="question-header">
+              <span class="question-number">第 {{ index + 1 }} 题</span>
+              <div class="question-actions">
+                <el-button :icon="Edit" size="small" link @click="openEditQuestionDialog(index)">
+                  编辑
+                </el-button>
+                <el-button :icon="Delete" size="small" link type="danger" @click="deleteQuestion(index)">
+                  删除
+                </el-button>
+              </div>
+            </div>
+            <div class="question-content">{{ question.content }}</div>
+            <div class="question-options">
+              <div v-for="(_opt, optIndex) in question.options" :key="optIndex" class="option-item">
+                <span :class="['option-label', { 'option-correct': question.correct_answer === String(optIndex) }]">
+                  {{ String.fromCharCode(65 + optIndex) }}.
+                </span>
+                <span class="option-text">{{ question.options[optIndex] }}</span>
+                <el-tag v-if="question.correct_answer === String(optIndex)" size="small" type="success">
+                  正确答案
+                </el-tag>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" @click="submitForm">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 添加/编辑题目对话框 -->
+    <el-dialog
+      v-model="questionDialogVisible"
+      :title="questionDialogTitle"
+      width="600px"
+    >
+      <el-form
+        :model="tempQuestion"
+        label-width="100px"
+        label-position="left"
+      >
+        <el-form-item label="题目类型" required>
+          <el-tag>单选题</el-tag>
+        </el-form-item>
+
+        <el-form-item label="题目内容" required>
+          <el-input
+            v-model="tempQuestion.content"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入题目内容"
+            maxlength="500"
+            show-word-limit
+          />
+        </el-form-item>
+
+        <el-form-item label="选项" required>
+          <div class="options-input">
+            <div v-for="(_opt, index) in tempQuestion.options" :key="index" class="option-input-row">
+              <span class="option-label">{{ String.fromCharCode(65 + index) }}.</span>
+              <el-input
+                v-model="tempQuestion.options[index]"
+                :placeholder="`请输入选项${String.fromCharCode(65 + index)}`"
+              />
+            </div>
+          </div>
+        </el-form-item>
+
+        <el-form-item label="正确答案" required>
+          <el-radio-group v-model="tempQuestion.correct_answer">
+            <el-radio value="0">A</el-radio>
+            <el-radio value="1">B</el-radio>
+            <el-radio value="2">C</el-radio>
+            <el-radio value="3">D</el-radio>
+          </el-radio-group>
+        </el-form-item>
+
+        <el-form-item label="解析">
+          <el-input
+            v-model="tempQuestion.analysis"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入题目解析（可选）"
+            maxlength="500"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="questionDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitQuestionForm">确定</el-button>
       </template>
     </el-dialog>
 
@@ -426,5 +622,141 @@ onMounted(() => {
   font-size: 12px;
   color: #909399;
   text-align: center;
+}
+
+/* 题目管理区域样式 */
+.questions-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #ebeef5;
+}
+
+.questions-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.questions-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #303133;
+}
+
+.questions-stats {
+  margin-left: auto;
+}
+
+.questions-list {
+  max-height: 400px;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.questions-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.questions-list::-webkit-scrollbar-thumb {
+  background-color: #dcdfe6;
+  border-radius: 3px;
+}
+
+.empty-questions {
+  text-align: center;
+  padding: 40px 0;
+  color: #909399;
+  font-size: 14px;
+}
+
+.question-item {
+  background-color: #f5f7fa;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.question-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.question-number {
+  font-size: 14px;
+  font-weight: 600;
+  color: #409eff;
+}
+
+.question-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.question-content {
+  font-size: 14px;
+  color: #303133;
+  line-height: 1.6;
+  margin-bottom: 12px;
+  padding: 12px;
+  background-color: #fff;
+  border-radius: 6px;
+}
+
+.question-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.option-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background-color: #fff;
+  border-radius: 6px;
+  transition: all 0.2s;
+}
+
+.option-item:hover {
+  background-color: #ecf5ff;
+}
+
+.option-label {
+  min-width: 24px;
+  font-weight: 600;
+  color: #606266;
+}
+
+.option-label.option-correct {
+  color: #67c23a;
+}
+
+.option-text {
+  flex: 1;
+  color: #303133;
+  font-size: 14px;
+}
+
+.options-input {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.option-input-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.option-input-row .option-label {
+  min-width: 30px;
+  font-weight: 600;
+  color: #606266;
 }
 </style>

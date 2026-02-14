@@ -301,14 +301,18 @@ class BaseQuery:
             for record in records:
                 result = await self.execute(sql, record, fetch="one")
                 results.append(result)
+            await self._session.commit()
             return results
         elif is_batch:
             # 无 RETURNING 时批量插入
             await self._session.execute(text(sql), records)
+            await self._session.commit()
             return None
         else:
             # 单条插入
-            return await self.execute(sql, records[0], fetch="one" if returning else "none")
+            result = await self.execute(sql, records[0], fetch="one" if returning else "none")
+            await self._session.commit()
+            return result
 
     async def update(
         self,

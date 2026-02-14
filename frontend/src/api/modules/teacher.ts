@@ -48,12 +48,12 @@ export const teacherApi = {
   // ========== 题库相关 API ==========
   // 获取题库列表
   getQuestionBanks(params?: { page?: number; page_size?: number }) {
-    return request.get<PageResponse<QuestionBank>>('/teacher/question-banks', { params })
+    return request.get<PageResponse<QuestionBank>>('/teacher/question-banks/list', { params })
   },
 
   // 创建题库
   createQuestionBank(data: QuestionBankRequest) {
-    return request.post<QuestionBank>('/teacher/question-banks', data)
+    return request.post<QuestionBank>('/teacher/question-banks/create', data)
   },
 
   // 更新题库

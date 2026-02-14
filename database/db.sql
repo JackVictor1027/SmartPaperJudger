@@ -31,7 +31,8 @@ COMMENT ON COLUMN student.name IS '学生姓名';
 -- 题库表
 CREATE TABLE question_bank (
     id SERIAL PRIMARY KEY,
-    description TEXT,
+    name VARCHAR(100) NOT NULL,
+    description TEXT NOT NULL,
     author_id INT NOT NULL,
     update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (author_id) REFERENCES teacher(id)

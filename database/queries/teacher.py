@@ -3,6 +3,7 @@
 """
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel
 from sqlalchemy import text
 import logging
 
@@ -10,6 +11,10 @@ from ..base import BaseQuery, QueryCondition, QueryOptions
 
 logger = logging.getLogger(__name__)
 
+class QuestionBank(BaseModel):
+    author_id: int
+    name: str
+    description: str
 
 class TeacherQuery(BaseQuery):
     """教师数据访问类"""
@@ -112,3 +117,19 @@ class TeacherQuery(BaseQuery):
             "bank_count": bank_count,
             "question_count": question_count,
         }
+
+class TeacherCreate(BaseQuery):
+    def __init__(self,session: AsyncSession):
+        super().__init__(session)
+
+    async def create_question_bank(self,question_bank: QuestionBank):
+        """
+        创建题库
+        :param question_bank:
+        :return:
+        """
+        return await self.insert(
+            "question_bank",
+            {"author_id":question_bank.author_id,"name":question_bank.name,"description":question_bank.description},
+            returning="*"
+        )

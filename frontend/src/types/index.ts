@@ -185,14 +185,15 @@ export interface QuestionBank {
   id: number
   name: string
   description: string
-  author: string
-  question_count: number
-  created_at: string
-  updated_at: string
+  author_id: number
+  author_name?: string  // 教师姓名（从 teacher 表 JOIN 获取）
+  question_count?: number
+  update_time: string
 }
 
 // 题库创建/更新请求
 export interface QuestionBankRequest {
+  author_id: number
   name: string
   description: string
 }
@@ -200,6 +201,17 @@ export interface QuestionBankRequest {
 // 题库导入请求
 export interface QuestionBankImportRequest {
   file: File
+}
+
+// 题目表单（用于创建/编辑题目，不需要id）
+export interface QuestionForm {
+  id?: number  // 编辑时存在，创建时为空
+  bank_id:number
+  type: QuestionType
+  content: string
+  options: string[]  // 单选/多选题的选项
+  correct_answer: string  // 单选为选项索引(0-3)，多选为索引数组(0,1,2)
+  analysis?: string
 }
 
 // 学生成绩
