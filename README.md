@@ -16,7 +16,7 @@ PostgreSQL Server
 port: 5433
 ```
 
-## 后端（Flask+MySQL+NLP）
+## 后端（Flask+PostgreSQL+NLP）
 ```
 ├── app/                          # 主应用目录
 │   ├── __init__.py
