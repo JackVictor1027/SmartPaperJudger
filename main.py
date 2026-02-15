@@ -322,14 +322,215 @@ async def delete_question(
     return {"message": "删除成功"}
 
 
+@app.get("/teacher/student-grades")
+async def get_student_grades(
+    class_name: Optional[str] = None,
+    exam_name: Optional[str] = None,
+    semester: Optional[str] = None,
+    sort_by: Optional[str] = "score_desc",
+    page: Optional[int] = 1,
+    page_size: Optional[int] = 10,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    获取学生成绩列表（教师端）
+
+    支持的筛选条件：
+    - class_name: 按班级名称筛选
+    - exam_name: 按考试名称筛选
+    - semester: 按学期筛选
+    - sort_by: 排序方式 (score_desc: 成绩降序, score_asc: 成绩升序, student_id: 学号)
+
+    支持分页查询
+    """
+    # 计算 offset
+    offset = (page - 1) * page_size
+
+    # 构建查询条件和参数
+    where_conditions = []
+    params = {"limit": page_size, "offset": offset}
+
+    if class_name:
+        where_conditions.append("AND c.class_name = :class_name")
+        params["class_name"] = class_name
+
+    if exam_name:
+        where_conditions.append("AND e.exam_name = :exam_name")
+        params["exam_name"] = exam_name
+
+    if semester:
+        where_conditions.append("AND e.semester = :semester")
+        params["semester"] = semester
+
+    # 构建排序
+    order_by = "ORDER BY "
+    if sort_by == "score_desc":
+        order_by += "CAST(ess.total_score AS DECIMAL) DESC"
+    elif sort_by == "score_asc":
+        order_by += "CAST(ess.total_score AS DECIMAL) ASC"
+    elif sort_by == "student_id":
+        order_by += "s.sid ASC"
+    else:
+        order_by += "e.start_time DESC, CAST(ess.total_score AS DECIMAL) DESC"
+
+    where_clause = " ".join(where_conditions) if where_conditions else ""
+
+    # 查询学生成绩列表（多表联接）
+    list_sql = f"""
+        SELECT
+            ess.exam_id,
+            ess.student_id,
+            ess.total_score,
+            ess.rank_in_class,
+            s.sid,
+            s.name,
+            c.class_name,
+            e.exam_name,
+            e.subject,
+            e.semester,
+            e.start_time
+        FROM exam_score_summary ess
+        JOIN student s ON ess.student_id = s.id
+        JOIN class c ON s.class_id = c.id
+        JOIN exam e ON ess.exam_id = e.exam_id
+        WHERE 1=1 {where_clause}
+        {order_by}
+        LIMIT :limit OFFSET :offset
+    """
+
+    # 查询总数
+    count_sql = f"""
+        SELECT COUNT(*) as total
+        FROM exam_score_summary ess
+        JOIN student s ON ess.student_id = s.id
+        JOIN class c ON s.class_id = c.id
+        JOIN exam e ON ess.exam_id = e.exam_id
+        WHERE 1=1 {where_clause}
+    """
+
+    # 执行查询
+    result = await session.execute(text(list_sql), params)
+    rows = result.fetchall()
+
+    # 转换字段名以匹配前端
+    items = []
+    for row in rows:
+        items.append({
+            "id": row.student_id,  # 使用student_id作为id
+            "student_id": row.sid,
+            "student_name": row.name,
+            "class_name": row.class_name,
+            "exam_id": row.exam_id,
+            "exam_name": row.exam_name,
+            "subject": row.subject,
+            "semester": row.semester,
+            "score": float(row.total_score) if row.total_score is not None else 0.0,
+            "rank": row.rank_in_class if row.rank_in_class is not None else 0
+        })
+
+    count_result = await session.execute(text(count_sql), params)
+    total = count_result.scalar() or 0
+
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size
+    }
+
+@app.get("/teacher/student-grades/class-exams")
+async def get_class_exams(
+    class_name: str,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    获取班级考试列表
+
+    根据班级名称查询该班级的所有考试
+    """
+    # 查询该班级的所有考试
+    sql = """
+        SELECT DISTINCT
+            exam_id,exam_name,subject,semester
+        FROM exam
+        WHERE class_name = :class_name
+    """
+
+    result = await session.execute(text(sql), {"class_name": class_name})
+    rows = result.fetchall()
+
+    # 转换为前端需要的格式
+    exams = []
+    for row in rows:
+        exams.append({
+            "exam_id": row.exam_id,
+            "exam_name": row.exam_name,
+            "subject": row.subject,
+            "semester": row.semester,
+        })
+
+    return exams
 
 
+@app.get("/teacher/student-grades/statistics")
+async def get_grades_statistics(
+    class_name: Optional[str] = None,
+    exam_name: Optional[str] = None,  # 单个 exam_name
+    semester: Optional[str] = None,
+    session: AsyncSession = Depends(get_session),
+):
+    """
+    获取成绩统计数据
 
+    支持按班级、考试ID、学期筛选
+    """
+    # 构建查询条件
+    where_conditions = []
+    params = {}
 
+    if class_name:
+        where_conditions.append("AND c.class_name = :class_name")
+        params["class_name"] = class_name
 
+    if exam_name:
+        where_conditions.append("AND ess.exam_name = :exam_name")
+        params["exam_name"] = exam_name
 
+    if semester:
+        where_conditions.append("AND e.semester = :semester")
+        params["semester"] = semester
 
+    where_clause = " ".join(where_conditions) if where_conditions else ""
 
+    # 查询统计数据
+    sql = f"""
+        SELECT
+            COUNT(*) as total_count,
+            COALESCE(AVG(ess.total_score), 0) as average_score,
+            COALESCE(
+                COUNT(CASE WHEN ess.total_score >= 60 THEN 1 END) * 100.0 / NULLIF(COUNT(*), 0),
+                0
+            ) as pass_rate,
+            COALESCE(
+                COUNT(CASE WHEN ess.total_score >= 90 THEN 1 END) * 100.0 / NULLIF(COUNT(*), 0),
+                0
+            ) as excellence_rate
+        FROM exam_score_summary ess
+        JOIN student s ON ess.student_id = s.id
+        JOIN class c ON s.class_id = c.id
+        JOIN exam e ON ess.exam_name = e.exam_name
+        WHERE 1=1 {where_clause}
+    """
+
+    result = await session.execute(text(sql), params)
+    row = result.fetchone()
+
+    return {
+        "total_count": row.total_count if row else 0,
+        "average_score": float(row.average_score) if row and row.average_score else 0.0,
+        "pass_rate": float(row.pass_rate) if row and row.pass_rate else 0.0,
+        "excellence_rate": float(row.excellence_rate) if row and row.excellence_rate else 0.0
+    }
 
 
 

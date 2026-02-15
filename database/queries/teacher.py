@@ -124,6 +124,13 @@ class TeacherQuery(BaseQuery):
             "question_count": question_count,
         }
 
+    async def get_exams(self,exam_id: int) -> list[dict]:
+        """获取 某一场考试的得分信息"""
+        return await self.select(
+            "exam_score_summary",
+            QueryOptions(conditions=[QueryCondition(field="exam_id", value=exam_id)])
+        )
+
 class TeacherCreate(BaseQuery):
     def __init__(self,session: AsyncSession):
         super().__init__(session)

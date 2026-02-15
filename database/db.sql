@@ -63,6 +63,7 @@ CREATE TABLE exam (
     id SERIAL PRIMARY KEY,
     exam_id VARCHAR(50) NOT NULL UNIQUE,
     exam_name VARCHAR(100) NOT NULL,
+    semester CHAR(30) NOT NULL,
     subject VARCHAR(50) NOT NULL,
     start_time TIMESTAMP NOT NULL,
     limit_time INT NOT NULL,

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Download, Search } from '@element-plus/icons-vue'
 import { teacherApi } from '@/api/modules/teacher'
-import type { StudentGrade, GradeStatistics, GradeFilterRequest } from '@/types'
+import type { StudentGrade, GradeStatistics, GradeFilterRequest, ClassExam } from '@/types'
 
 // 成绩列表数据
 const grades = ref<StudentGrade[]>([])
@@ -29,10 +29,13 @@ const pagination = reactive({
 // 筛选条件
 const filter = reactive<GradeFilterRequest>({
   class_name: '',
-  subject: '',
+  exam_name: '',  // 用于显示考试名称
   semester: '',
   sort_by: 'score_desc'
 })
+
+// 班级考试列表（用于动态填充考试名称下拉框）
+const classExams = ref<ClassExam[]>([])
 
 // 下拉选项
 const classOptions = ref([
@@ -42,12 +45,8 @@ const classOptions = ref([
   { label: '22软工二班', value: '22软工二班' }
 ])
 
-const subjectOptions = ref([
-  { label: '操作系统', value: '操作系统' },
-  { label: '数据结构', value: '数据结构' },
-  { label: '计算机网络', value: '计算机网络' },
-  { label: 'Python程序设计', value: 'Python程序设计' }
-])
+// 考试名称下拉选项（动态加载）
+const examNameOptions = ref<ClassExam[]>([])
 
 const semesterOptions = ref([
   { label: '2026第一学年', value: '2026第一学年' },
@@ -62,6 +61,31 @@ const sortOptions = ref([
   { label: '按学号排序', value: 'student_id' }
 ])
 
+// 根据班级获取考试列表
+const fetchClassExams = async (className: string | undefined) => {
+  if (!className) {
+    examNameOptions.value = []
+    filter.exam_name = ''
+    return
+  }
+  try {
+    const response = await teacherApi.getClassExams(className)
+    classExams.value = response
+    // 更新考试名称下拉选项
+    examNameOptions.value = response
+  } catch (error) {
+    console.error('获取班级考试列表失败', error)
+    examNameOptions.value = []
+  }
+}
+
+// 监听班级选择变化，自动获取该班级的考试列表
+watch(() => filter.class_name, (newVal) => {
+  fetchClassExams(newVal)
+  // 重置考试选择
+  filter.exam_name = ''
+})
+
 // 获取成绩列表
 const fetchGrades = async () => {
   loading.value = true
@@ -71,8 +95,8 @@ const fetchGrades = async () => {
       page: pagination.page,
       page_size: pagination.page_size
     })
-    grades.value = response.data.items
-    pagination.total = response.data.total
+    grades.value = response.items
+    pagination.total = response.total
   } catch (error) {
     ElMessage.error('获取成绩列表失败')
   } finally {
@@ -84,8 +108,25 @@ const fetchGrades = async () => {
 const fetchStatistics = async () => {
   statisticsLoading.value = true
   try {
-    const response = await teacherApi.getGradeStatistics(filter)
-    statistics.value = response.data
+    // 构建请求参数
+    const params: any = {
+      class_name: filter.class_name || undefined,
+      semester: filter.semester || undefined
+    }
+
+    // 如果用户选择了考试，需要同时提供 exam_id 和 exam_name
+    if (filter.exam_name) {
+      // filter.exam_name 存储的是选中的 exam_name（字符串）
+      params.exam_name = filter.exam_name
+      // 从 classExams 中查找对应的 exam_id
+      const selectedExam = classExams.value.find(exam => exam.exam_name === filter.exam_name)
+      if (selectedExam) {
+        params.exam_id = selectedExam.exam_id
+      }
+    }
+
+    const response = await teacherApi.getGradeStatistics(params)
+    statistics.value = response
   } catch (error) {
     ElMessage.error('获取统计数据失败')
   } finally {
@@ -103,9 +144,10 @@ const applyFilter = () => {
 // 重置筛选
 const resetFilter = () => {
   filter.class_name = ''
-  filter.subject = ''
+  filter.exam_name = ''
   filter.semester = ''
   filter.sort_by = 'score_desc'
+  examNameOptions.value = []
   pagination.page = 1
   fetchGrades()
   fetchStatistics()
@@ -124,7 +166,7 @@ const exportGrades = async () => {
     const url = window.URL.createObjectURL(new Blob([response.data]))
     const link = document.createElement('a')
     link.href = url
-    link.setAttribute('download', `学生成绩_${filter.class_name || '全部'}_${filter.subject || '全部'}.xlsx`)
+    link.setAttribute('download', `学生成绩_${filter.class_name || '全部'}.xlsx`)
     document.body.appendChild(link)
     link.click()
     link.remove()
@@ -190,6 +232,7 @@ onMounted(() => {
             placeholder="请选择班级"
             clearable
             style="width: 160px"
+            @change="fetchClassExams($event)"
           >
             <el-option
               v-for="item in classOptions"
@@ -200,18 +243,19 @@ onMounted(() => {
           </el-select>
         </el-form-item>
 
-        <el-form-item label="科目">
+        <el-form-item label="考试名称">
           <el-select
-            v-model="filter.subject"
-            placeholder="请选择科目"
+            v-model="filter.exam_name"
+            placeholder="请先选择班级"
             clearable
             style="width: 160px"
+            :disabled="!filter.class_name"
           >
             <el-option
-              v-for="item in subjectOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
+              v-for="item in examNameOptions"
+              :key="item.exam_id"
+              :label="item.exam_name"
+              :value="item.exam_name"
             />
           </el-select>
         </el-form-item>
@@ -232,7 +276,7 @@ onMounted(() => {
           </el-select>
         </el-form-item>
 
-        <el-form-item label="规则">
+        <el-form-item label="排序规则">
           <el-select
             v-model="filter.sort_by"
             placeholder="请选择排序规则"
@@ -303,10 +347,10 @@ onMounted(() => {
         :row-class-name="tableRowClassName"
         stripe
       >
-        <el-table-column prop="student_id" label="学号" width="120" />
-        <el-table-column prop="student_name" label="姓名" width="100" />
-        <el-table-column prop="class_name" label="班级" width="120" />
-        <el-table-column prop="subject" label="科目" width="120" />
+        <el-table-column prop="student_id" label="学号" width="200" />
+        <el-table-column prop="student_name" label="姓名" width="200" />
+        <el-table-column prop="class_name" label="班级" width="200" />
+        <el-table-column prop="exam_name" label="考试名称" width="200" />
         <el-table-column label="成绩" width="100" align="center">
           <template #default="{ row }">
             <el-tag :type="getScoreTagType(row.score)">
@@ -314,7 +358,7 @@ onMounted(() => {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="等级" width="80" align="center">
+        <el-table-column label="总分" width="80" align="center">
           <template #default="{ row }">
             <el-tag :type="getScoreTagType(row.score)" effect="plain">
               {{ getScoreLevel(row.score) }}
@@ -327,7 +371,7 @@ onMounted(() => {
             <span v-else>{{ row.rank }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column label="操作" width="130" fixed="right">
           <template #default="{ row }">
             <el-button
               type="primary"

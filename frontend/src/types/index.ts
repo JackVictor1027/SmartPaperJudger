@@ -239,9 +239,18 @@ export interface GradeStatistics {
 // 成绩筛选请求
 export interface GradeFilterRequest {
   class_name?: string
-  subject?: string
+  exam_name?: string
+  exam_ids?: string[]  // 添加 exam_ids 数组
   semester?: string
   sort_by?: 'score_desc' | 'score_asc' | 'student_id'
+}
+
+// 班级考试信息
+export interface ClassExam {
+  exam_id: string
+  exam_name: string
+  subject: string
+  semester: string
 }
 
 // 数据统计

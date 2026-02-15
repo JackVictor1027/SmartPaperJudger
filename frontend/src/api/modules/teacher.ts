@@ -1,5 +1,5 @@
 import { request } from '../client'
-import type { Exam, ExamRecord, QuestionBank, QuestionBankRequest, QuestionForm, StudentGrade, GradeStatistics, GradeFilterRequest, AnalyticsData, AnalyticsFilterRequest, CheatingRecord, PageResponse } from '@/types'
+import type { Exam, ExamRecord, QuestionBank, QuestionBankRequest, QuestionForm, StudentGrade, GradeStatistics, GradeFilterRequest, AnalyticsData, AnalyticsFilterRequest, CheatingRecord, ClassExam, PageResponse } from '@/types'
 
 // 教师端 API
 export const teacherApi = {
@@ -107,6 +107,11 @@ export const teacherApi = {
   // 获取学生成绩列表
   getStudentGrades(params?: GradeFilterRequest & { page?: number; page_size?: number }) {
     return request.get<PageResponse<StudentGrade>>('/teacher/student-grades', { params })
+  },
+
+  // 获取班级考试列表（按班级名称查询该班级的所有考试）
+  getClassExams(class_name: string) {
+    return request.get<ClassExam[]>('/teacher/student-grades/class-exams', { params: { class_name } })
   },
 
   // 获取成绩统计
