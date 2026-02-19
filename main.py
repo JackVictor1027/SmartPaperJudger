@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import Literal, Optional
+from typing import Literal, Optional, List, Dict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text, func
 from contextlib import asynccontextmanager
@@ -569,3 +569,402 @@ async def student_login(
             }
         }
     raise HTTPException(status_code=401, detail="用户名或密码错误")
+
+
+# 考试相关请求体模型
+class ExamCreate(BaseModel):
+    exam_name: str
+    description: Optional[str] = None
+    semester: str
+    subject: str
+    class_name: str
+    start_time: str
+    end_time: Optional[str] = None
+    limit_time: int
+    total_points: int = 100
+    creator_id: int
+
+
+@app.post("/teacher/exams/create")
+async def create_exam(
+    request: ExamCreate,
+    session: AsyncSession = Depends(get_session)
+):
+    """教师创建考试"""
+    import uuid
+    from datetime import datetime
+
+    # 生成唯一的考试编号
+    exam_id = f"E_{uuid.uuid4().hex[:12].upper()}"
+
+    # 解析时间字符串为 datetime 对象（北京时间格式：YYYY-MM-DD HH:MM:SS）
+    start_time = datetime.strptime(request.start_time, '%Y-%m-%d %H:%M:%S') if request.start_time else None
+    end_time = datetime.strptime(request.end_time, '%Y-%m-%d %H:%M:%S') if request.end_time else None
+
+    # 插入考试
+    insert_sql = """
+        INSERT INTO exam (
+            exam_id, exam_name, semester, subject, class_name,
+            description, start_time, end_time, limit_time, total_points,
+            status, creator_id
+        )
+        VALUES (
+            :exam_id, :exam_name, :semester, :subject, :class_name,
+            :description, :start_time, :end_time, :limit_time, :total_points,
+            :status, :creator_id
+        )
+        RETURNING id, exam_id, exam_name, semester, subject, class_name,
+                  description, start_time, end_time, limit_time, total_points,
+                  status, creator_id
+    """
+
+    result = await session.execute(
+        text(insert_sql),
+        {
+            "exam_id": exam_id,
+            "exam_name": request.exam_name,
+            "semester": request.semester,
+            "subject": request.subject,
+            "class_name": request.class_name,
+            "description": request.description,
+            "start_time": start_time,
+            "end_time": end_time,
+            "limit_time": request.limit_time,
+            "total_points": request.total_points,
+            "status": "draft",
+            "creator_id": request.creator_id
+        }
+    )
+    await session.commit()
+    created_exam = result.fetchone()
+
+    return {
+        "id": created_exam.id,
+        "exam_id": created_exam.exam_id,
+        "exam_name": created_exam.exam_name,
+        "semester": created_exam.semester,
+        "subject": created_exam.subject,
+        "class_name": created_exam.class_name,
+        "description": created_exam.description,
+        "start_time": created_exam.start_time.isoformat() if created_exam.start_time else None,
+        "end_time": created_exam.end_time.isoformat() if created_exam.end_time else None,
+        "limit_time": created_exam.limit_time,
+        "total_points": created_exam.total_points,
+        "status": created_exam.status,
+        "creator_id": created_exam.creator_id
+    }
+
+
+@app.get("/teacher/exams")
+async def get_exams_list(
+    teacher_id: Optional[int] = None,
+    status: Optional[str] = None,
+    page: Optional[int] = 1,
+    page_size: Optional[int] = 10,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    获取考试列表（教师端）
+
+    支持的筛选条件：
+    - teacher_id: 按考试ID筛选
+    - status: 按状态筛选
+    - 支持分页查询
+    """
+    # 计算 offset
+    offset = (page - 1) * page_size
+
+    # 构建查询条件和参数
+    where_conditions = []
+    params = {"limit": page_size, "offset": offset}
+
+    if teacher_id:
+        where_conditions.append("AND creator_id = :teacher_id")
+        params["teacher_id"] = teacher_id
+
+    if status:
+        where_conditions.append("AND status = :status")
+        params["status"] = status
+
+    where_clause = " ".join(where_conditions) if where_conditions else ""
+
+    # 查询考试列表
+    list_sql = f"""
+        SELECT
+            id, exam_id, exam_name, semester, subject, class_name,
+            description, start_time, end_time, limit_time, total_points,
+            status, creator_id
+        FROM exam
+        WHERE 1=1 {where_clause}
+        ORDER BY start_time DESC
+        LIMIT :limit OFFSET :offset
+    """
+
+    # 查询总数
+    count_sql = f"""
+        SELECT COUNT(*) as total
+        FROM exam
+        WHERE 1=1 {where_clause}
+    """
+
+    # 执行查询
+    result = await session.execute(text(list_sql), params)
+    rows = result.fetchall()
+
+    items = []
+    for row in rows:
+        items.append({
+            "id": row.id,
+            "exam_id": row.exam_id,
+            "exam_name": row.exam_name,
+            "semester": row.semester,
+            "subject": row.subject,
+            "class_name": row.class_name,
+            "description": row.description,
+            "start_time": row.start_time.isoformat() if row.start_time else None,
+            "end_time": row.end_time.isoformat() if row.end_time else None,
+            "limit_time": row.limit_time,
+            "total_points": row.total_points,
+            "status": row.status,
+            "creator_id": row.creator_id
+        })
+
+    count_result = await session.execute(text(count_sql), {k: v for k, v in params.items() if k not in ["limit", "offset"]})
+    total = count_result.scalar() or 0
+
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size
+    }
+
+
+@app.get("/teacher/exams/detail/{exam_id}")
+async def get_exam_detail(
+    exam_id: int,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    获取考试详情（包含题目列表）
+
+    Args:
+        exam_id: 考试ID (exam.id)
+    """
+    # 查询考试基本信息
+    exam_sql = """
+        SELECT
+            id, exam_id, exam_name, semester, subject, class_name,
+            description, start_time, end_time, limit_time, total_points,
+            status, creator_id
+        FROM exam
+        WHERE id = :exam_id
+    """
+
+    exam_result = await session.execute(text(exam_sql), {"exam_id": exam_id})
+    exam_row = exam_result.fetchone()
+
+    if not exam_row:
+        raise HTTPException(status_code=404, detail="考试不存在")
+
+    # 查询考试关联的题目
+    questions_sql = """
+        SELECT
+            q.id, q.pid, q.description, q.answer, q.type, q.bank_id, ep.point
+        FROM exam_paper ep
+        JOIN question q ON ep.question_id = q.id
+        WHERE ep.exam_id = :exam_id
+        ORDER BY ep.question_id
+    """
+
+    questions_result = await session.execute(text(questions_sql), {"exam_id": exam_id})
+    question_rows = questions_result.fetchall()
+
+    # 构建题目列表
+    import json
+    questions = []
+    for row in question_rows:
+        # 解析 answer JSON 字段
+        answer_data = json.loads(row.answer) if row.answer else {}
+        questions.append({
+            "id": row.id,
+            "content": row.description,
+            "correct_answer": answer_data.get("correct_answer", ""),
+            "type": row.type,
+            "points": row.point,
+            "options": answer_data.get("options", []),
+            "analysis": answer_data.get("analysis", "")
+        })
+
+    # 构建返回数据
+    return {
+        "id": exam_row.id,
+        "exam_id": exam_row.exam_id,
+        "exam_name": exam_row.exam_name,
+        "semester": exam_row.semester,
+        "subject": exam_row.subject,
+        "class_name": exam_row.class_name,
+        "description": exam_row.description,
+        "start_time": exam_row.start_time.isoformat() if exam_row.start_time else None,
+        "end_time": exam_row.end_time.isoformat() if exam_row.end_time else None,
+        "limit_time": exam_row.limit_time,
+        "total_points": exam_row.total_points,
+        "status": exam_row.status,
+        "creator_id": exam_row.creator_id,
+        "questions": questions
+    }
+
+
+class AddQuestionsRequest(BaseModel):
+    """添加题目到考试的请求"""
+    question_ids: List[int]
+    question_points: Dict[int, int] = {}  # 题目ID到分值的映射，默认为10分
+
+
+@app.post("/teacher/exams/{exam_id}/questions")
+async def add_questions_to_exam(
+    exam_id: int,
+    request: AddQuestionsRequest,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    添加题目到考试
+
+    Args:
+        exam_id: 考试ID (exam.id)
+        request: 包含题目ID列表和分值映射的请求体
+    """
+    # 获取题目所属的题库ID
+    bank_check_sql = """
+        SELECT DISTINCT bank_id
+        FROM question
+        WHERE id = ANY(:question_ids)
+    """
+    bank_result = await session.execute(
+        text(bank_check_sql),
+        {"question_ids": request.question_ids}
+    )
+    bank_row = bank_result.fetchone()
+
+    if not bank_row:
+        raise HTTPException(status_code=400, detail="题目不存在")
+
+    bank_id = bank_row[0]
+
+    # 批量插入题目到考试（包含分值）
+    insert_sql = """
+        INSERT INTO exam_paper (exam_id, question_id, bank_id, point)
+        VALUES (:exam_id, :question_id, :bank_id, :point)
+        ON CONFLICT (exam_id, bank_id, question_id) DO UPDATE SET point = :point
+    """
+
+    added_count = 0
+    for question_id in request.question_ids:
+        try:
+            # 获取题目分值，如果没有指定则默认为10分
+            point = request.question_points.get(question_id, 10)
+            await session.execute(
+                text(insert_sql),
+                {"exam_id": exam_id, "question_id": question_id, "bank_id": bank_id, "point": point}
+            )
+            added_count += 1
+        except Exception:
+            pass
+
+    await session.commit()
+
+    return {
+        "message": f"成功添加 {added_count} 道题目",
+        "added_count": added_count
+    }
+
+
+@app.delete("/teacher/exams/{exam_id}/questions/{question_id}")
+async def remove_question_from_exam(
+    exam_id: int,
+    question_id: int,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    从考试中删除题目
+
+    Args:
+        exam_id: 考试ID (exam.id)
+        question_id: 题目ID
+    """
+    # 删除题目
+    delete_sql = """
+        DELETE FROM exam_paper
+        WHERE exam_id = :exam_id AND question_id = :question_id
+    """
+
+    result = await session.execute(
+        text(delete_sql),
+        {"exam_id": exam_id, "question_id": question_id}
+    )
+
+    await session.commit()
+
+    if result.rowcount == 0:
+        raise HTTPException(status_code=404, detail="题目不在该考试中")
+
+    return {"message": "删除成功"}
+
+
+class UpdateQuestionPointsRequest(BaseModel):
+    """批量更新考试题目分值的请求"""
+    question_points: Dict[int, int]  # 题目ID到分值的映射
+
+
+@app.put("/teacher/exams/{exam_id}/questions/points")
+async def update_question_points(
+    exam_id: int,
+    request: UpdateQuestionPointsRequest,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    批量更新考试中题目的分值
+
+    Args:
+        exam_id: 考试ID (exam.id)
+        request: 包含题目ID到分值映射的请求体
+    """
+    # 获取该考试中题目的bank_id
+    bank_check_sql = """
+        SELECT DISTINCT bank_id
+        FROM exam_paper
+        WHERE exam_id = :exam_id
+    """
+    bank_result = await session.execute(
+        text(bank_check_sql),
+        {"exam_id": exam_id}
+    )
+    bank_row = bank_result.fetchone()
+
+    if not bank_row:
+        raise HTTPException(status_code=404, detail="考试中没有题目")
+
+    bank_id = bank_row[0]
+
+    # 批量更新题目分值
+    update_sql = """
+        UPDATE exam_paper
+        SET point = :point
+        WHERE exam_id = :exam_id AND question_id = :question_id
+    """
+
+    updated_count = 0
+    for question_id, point in request.question_points.items():
+        result = await session.execute(
+            text(update_sql),
+            {"exam_id": exam_id, "question_id": question_id, "point": point}
+        )
+        if result.rowcount > 0:
+            updated_count += 1
+
+    await session.commit()
+
+    return {
+        "message": f"成功更新 {updated_count} 道题目的分值",
+        "updated_count": updated_count
+    }
