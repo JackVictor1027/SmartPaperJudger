@@ -10,6 +10,7 @@ import logging
 from database import init_db, close_db, get_session
 from database.queries import TeacherQuery, StudentQuery
 from database.queries.teacher import TeacherCreate
+from services import start_status_processor, stop_status_processor
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -19,8 +20,15 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
     init_db(echo=False)
+
+    # 启动考试状态管理后台进程
+    start_status_processor(check_interval=30)
     logger.info("Application started")
+
     yield
+
+    # 停止考试状态管理后台进程
+    await stop_status_processor()
     await close_db()
     logger.info("Application shutdown")
 
@@ -582,7 +590,7 @@ class ExamCreate(BaseModel):
     end_time: Optional[str] = None
     limit_time: int
     total_points: int = 100
-    creator_id: int
+    creator_id: Optional[int] = None  # 创建时必填，更新时可选
 
 
 @app.post("/teacher/exams/create")
@@ -967,4 +975,154 @@ async def update_question_points(
     return {
         "message": f"成功更新 {updated_count} 道题目的分值",
         "updated_count": updated_count
+    }
+
+@app.put("/teacher/exams/{exam_id}")
+async def update_exam(
+    exam_id: int,
+    request: ExamCreate,
+    session: AsyncSession = Depends(get_session)
+):
+    """教师更新考试基本信息"""
+    from datetime import datetime
+
+    # 解析时间字符串为 datetime 对象（北京时间格式：YYYY-MM-DD HH:MM:SS）
+    start_time = datetime.strptime(request.start_time, '%Y-%m-%d %H:%M:%S') if request.start_time else None
+    end_time = datetime.strptime(request.end_time, '%Y-%m-%d %H:%M:%S') if request.end_time else None
+
+    # 更新考试基本信息
+    update_sql = """
+        UPDATE exam
+        SET exam_name = :exam_name,
+            description = :description,
+            semester = :semester,
+            subject = :subject,
+            class_name = :class_name,
+            start_time = :start_time,
+            end_time = :end_time,
+            limit_time = :limit_time,
+            total_points = :total_points
+        WHERE id = :exam_id
+        RETURNING id, exam_id, exam_name, semester, subject, class_name,
+                  description, start_time, end_time, limit_time, total_points,
+                  status, creator_id
+    """
+    result = await session.execute(
+        text(update_sql),
+        {
+            "exam_id": exam_id,
+            "exam_name": request.exam_name,
+            "description": request.description,
+            "semester": request.semester,
+            "subject": request.subject,
+            "class_name": request.class_name,
+            "start_time": start_time,
+            "end_time": end_time,
+            "limit_time": request.limit_time,
+            "total_points": request.total_points
+        }
+    )
+    await session.commit()
+
+    updated_exam = result.fetchone()
+
+    if not updated_exam:
+        raise HTTPException(status_code=404, detail="考试不存在")
+
+    return {
+        "id": updated_exam.id,
+        "exam_id": updated_exam.exam_id,
+        "exam_name": updated_exam.exam_name,
+        "semester": updated_exam.semester,
+        "subject": updated_exam.subject,
+        "class_name": updated_exam.class_name,
+        "description": updated_exam.description,
+        "start_time": updated_exam.start_time.isoformat() if updated_exam.start_time else None,
+        "end_time": updated_exam.end_time.isoformat() if updated_exam.end_time else None,
+        "limit_time": updated_exam.limit_time,
+        "total_points": updated_exam.total_points,
+        "status": updated_exam.status,
+        "creator_id": updated_exam.creator_id
+    }
+
+
+@app.put("/teacher/exams/{exam_id}/publish")
+async def publish_exam(
+    exam_id: int,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    发布考试
+
+    将考试状态从 draft 改为 published。
+    发布后，后台进程会根据时间自动更新状态：
+    - published -> ongoing: 到达开始时间
+    - ongoing -> finished: 到达结束时间
+
+    Args:
+        exam_id: 考试ID (exam.id)
+    """
+    from datetime import datetime
+
+    # 检查考试是否存在
+    check_sql = """
+        SELECT id, exam_id, exam_name, status, start_time, end_time
+        FROM exam
+        WHERE id = :exam_id
+    """
+    result = await session.execute(text(check_sql), {"exam_id": exam_id})
+    exam = result.fetchone()
+
+    if not exam:
+        raise HTTPException(status_code=404, detail="考试不存在")
+
+    # 只有草稿状态可以发布
+    if exam.status != "draft":
+        raise HTTPException(
+            status_code=400,
+            detail=f"只有草稿状态的考试可以发布，当前状态: {exam.status}"
+        )
+
+    # 检查是否有题目
+    questions_check_sql = """
+        SELECT COUNT(*) as question_count
+        FROM exam_paper
+        WHERE exam_id = :exam_id
+    """
+    result = await session.execute(text(questions_check_sql), {"exam_id": exam_id})
+    question_count = result.scalar()
+
+    if question_count == 0:
+        raise HTTPException(status_code=400, detail="请先添加题目后再发布考试")
+
+    # 发布考试
+    publish_sql = """
+        UPDATE exam
+        SET status = 'published'
+        WHERE id = :exam_id
+        RETURNING id, exam_id, exam_name, semester, subject, class_name,
+                  description, start_time, end_time, limit_time, total_points,
+                  status, creator_id
+    """
+
+    result = await session.execute(text(publish_sql), {"exam_id": exam_id})
+    await session.commit()
+    published_exam = result.fetchone()
+
+    logger.info(f"考试 [{published_exam.exam_name}] (ID: {published_exam.id}) 已发布")
+
+    return {
+        "id": published_exam.id,
+        "exam_id": published_exam.exam_id,
+        "exam_name": published_exam.exam_name,
+        "semester": published_exam.semester,
+        "subject": published_exam.subject,
+        "class_name": published_exam.class_name,
+        "description": published_exam.description,
+        "start_time": published_exam.start_time.isoformat() if published_exam.start_time else None,
+        "end_time": published_exam.end_time.isoformat() if published_exam.end_time else None,
+        "limit_time": published_exam.limit_time,
+        "total_points": published_exam.total_points,
+        "status": published_exam.status,
+        "creator_id": published_exam.creator_id
     }

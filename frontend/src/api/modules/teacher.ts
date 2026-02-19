@@ -18,6 +18,11 @@ export const teacherApi = {
     return request.put<Exam>(`/teacher/exams/${examId}`, data)
   },
 
+  // 发布考试
+  publishExam(examId: number){
+    return request.put<Exam>(`/teacher/exams/${examId}/publish`)
+  },
+
   // 删除考试
   deleteExam(examId: number) {
     return request.delete(`/teacher/exams/${examId}`)

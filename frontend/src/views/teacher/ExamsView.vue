@@ -127,7 +127,7 @@ const handlePublish = async (exam: Exam) => {
         type: 'info'
       }
     )
-    await teacherApi.updateExam(exam.id, { status: 'published' as ExamStatus })
+    await teacherApi.publishExam(exam.id)
     ElMessage.success('发布成功')
     fetchExams()
   } catch (error) {
@@ -219,9 +219,8 @@ const getStatusText = (status: ExamStatus) => {
   const statusMap: Record<ExamStatus, string> = {
     draft: '草稿',
     published: '已发布',
-    in_progress: '进行中',
+    ongoing: '进行中',
     finished: '已结束',
-    graded: '已阅卷'
   }
   return statusMap[status] || status
 }

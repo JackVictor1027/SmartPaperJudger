@@ -31,9 +31,26 @@ const selectedQuestionIds = ref<number[]>([])
 // 题目分值映射（在添加对话框中）
 const questionPoints = ref<Record<number, number>>({})
 
+// 选中要删除的题目ID
+const selectedQuestionIdsForDelete = ref<Set<number>>(new Set())
+
 // 对话框状态
 const addQuestionDialogVisible = ref(false)
 const bankQuestionsLoading = ref(false)
+const editExamDialogVisible = ref(false)
+
+// 编辑考试表单数据
+const editExamForm = ref({
+  exam_name: '',
+  description: '',
+  semester: '',
+  subject: '',
+  class_name: '',
+  start_time: '',
+  end_time: '',
+  limit_time: 0,
+  total_points: 100
+})
 
 // 获取考试详情
 const fetchExamDetail = async () => {
@@ -266,9 +283,8 @@ const getStatusText = (status: ExamStatus) => {
   const statusMap: Record<ExamStatus, string> = {
     draft: '草稿',
     published: '已发布',
-    in_progress: '进行中',
+    ongoing: '进行中',
     finished: '已结束',
-    graded: '已阅卷'
   }
   return statusMap[status] || status
 }
@@ -282,6 +298,160 @@ const canEdit = computed(() => {
 const questionCount = computed(() => {
   return examDetail.value?.questions.length || 0
 })
+
+// 打开编辑考试对话框
+const openEditExamDialog = () => {
+  if (!examDetail.value) return
+
+  // 格式化时间用于表单显示
+  const formatDateForInput = (dateStr: string) => {
+    const date = new Date(dateStr)
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    const hours = String(date.getHours()).padStart(2, '0')
+    const minutes = String(date.getMinutes()).padStart(2, '0')
+    const seconds = String(date.getSeconds()).padStart(2, '0')
+    return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
+  }
+
+  editExamForm.value = {
+    exam_name: examDetail.value.exam_name,
+    description: examDetail.value.description || '',
+    semester: examDetail.value.semester,
+    subject: examDetail.value.subject,
+    class_name: examDetail.value.class_name,
+    start_time: examDetail.value.start_time ? formatDateForInput(examDetail.value.start_time) : '',
+    end_time: examDetail.value.end_time ? formatDateForInput(examDetail.value.end_time) : '',
+    limit_time: examDetail.value.limit_time,
+    total_points: examDetail.value.total_points
+  }
+  editExamDialogVisible.value = true
+}
+
+// 保存考试基本信息
+const handleSaveExam = async () => {
+  if (!examDetail.value) return
+
+  // 验证表单
+  if (!editExamForm.value.exam_name) {
+    ElMessage.warning('请输入考试名称')
+    return
+  }
+  if (!editExamForm.value.semester) {
+    ElMessage.warning('请选择学期')
+    return
+  }
+  if (!editExamForm.value.subject) {
+    ElMessage.warning('请输入考试科目')
+    return
+  }
+  if (!editExamForm.value.class_name) {
+    ElMessage.warning('请输入班级名称')
+    return
+  }
+  if (!editExamForm.value.start_time) {
+    ElMessage.warning('请选择开始时间')
+    return
+  }
+  if (!editExamForm.value.limit_time || editExamForm.value.limit_time <= 0) {
+    ElMessage.warning('请输入有效的考试时限')
+    return
+  }
+  if (!editExamForm.value.total_points || editExamForm.value.total_points <= 0) {
+    ElMessage.warning('请输入有效的总分')
+    return
+  }
+
+  saving.value = true
+  try {
+    await teacherApi.updateExam(examId.value, editExamForm.value)
+    ElMessage.success('保存成功')
+    editExamDialogVisible.value = false
+    fetchExamDetail()
+  } catch (error) {
+    ElMessage.error('保存失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+// 是否有选中的题目用于批量删除
+const hasSelectedQuestionsForDelete = computed(() => {
+  return selectedQuestionIdsForDelete.value.size > 0
+})
+
+// 切换题目的选中状态（用于批量删除）
+const toggleQuestionSelection = (questionId: number) => {
+  if (selectedQuestionIdsForDelete.value.has(questionId)) {
+    selectedQuestionIdsForDelete.value.delete(questionId)
+  } else {
+    selectedQuestionIdsForDelete.value.add(questionId)
+  }
+  // 触发响应式更新
+  selectedQuestionIdsForDelete.value = new Set(selectedQuestionIdsForDelete.value)
+}
+
+// 判断题目是否被选中（用于批量删除）
+const isQuestionSelectedForDelete = (questionId: number) => {
+  return selectedQuestionIdsForDelete.value.has(questionId)
+}
+
+// 全选/取消全选题目（用于批量删除）
+const toggleSelectAllQuestions = () => {
+  if (examDetail.value) {
+    if (selectedQuestionIdsForDelete.value.size === examDetail.value.questions.length) {
+      // 如果已全选，则取消全选
+      selectedQuestionIdsForDelete.value.clear()
+    } else {
+      // 否则全选
+      selectedQuestionIdsForDelete.value = new Set(examDetail.value.questions.map(q => q.id))
+    }
+    // 触发响应式更新
+    selectedQuestionIdsForDelete.value = new Set(selectedQuestionIdsForDelete.value)
+  }
+}
+
+// 批量删除题目
+const handleBatchDeleteQuestions = async () => {
+  if (examDetail.value && examDetail.value.status !== 'draft') {
+    ElMessage.warning('只有草稿状态的考试可以删除题目')
+    return
+  }
+
+  if (selectedQuestionIdsForDelete.value.size === 0) {
+    ElMessage.warning('请先选择要删除的题目')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除选中的 ${selectedQuestionIdsForDelete.value.size} 道题目吗？`,
+      '批量删除提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+
+    saving.value = true
+    const questionIds = Array.from(selectedQuestionIdsForDelete.value)
+
+    // 批量删除题目
+    await Promise.all(questionIds.map(id => teacherApi.removeQuestionFromExam(examId.value, id)))
+
+    ElMessage.success(`成功删除 ${questionIds.length} 道题目`)
+    selectedQuestionIdsForDelete.value.clear()
+    fetchExamDetail()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('批量删除失败')
+    }
+  } finally {
+    saving.value = false
+  }
+}
 
 // 处理返回按钮点击（自动赋分逻辑）
 const handleBack = async () => {
@@ -379,9 +549,19 @@ onMounted(() => {
         <template #header>
           <div class="card-header">
             <span class="card-title">基本信息</span>
-            <el-tag :type="getStatusType(examDetail.status)">
-              {{ getStatusText(examDetail.status) }}
-            </el-tag>
+            <div class="card-header-right">
+              <el-tag :type="getStatusType(examDetail.status)">
+                {{ getStatusText(examDetail.status) }}
+              </el-tag>
+              <el-button
+                type="primary"
+                :icon="Edit"
+                size="small"
+                @click="openEditExamDialog"
+              >
+                编辑
+              </el-button>
+            </div>
           </div>
         </template>
 
@@ -423,8 +603,28 @@ onMounted(() => {
       <el-card v-if="examDetail" class="questions-card" shadow="never">
         <template #header>
           <div class="card-header">
-            <span class="card-title">题目列表</span>
-            <el-tag type="info">共 {{ questionCount }} 题</el-tag>
+            <div class="card-header-left">
+              <span class="card-title">题目列表</span>
+              <el-tag type="info">共 {{ questionCount }} 题</el-tag>
+              <el-button
+                v-if="canEdit && questionCount > 0"
+                size="small"
+                link
+                @click="toggleSelectAllQuestions"
+              >
+                {{ selectedQuestionIdsForDelete.size === questionCount ? '取消全选' : '全选' }}
+              </el-button>
+            </div>
+            <el-button
+              v-if="canEdit && hasSelectedQuestionsForDelete"
+              type="danger"
+              size="small"
+              :icon="Delete"
+              :loading="saving"
+              @click="handleBatchDeleteQuestions"
+            >
+              批量删除 ({{ selectedQuestionIdsForDelete.size }})
+            </el-button>
           </div>
         </template>
 
@@ -436,10 +636,18 @@ onMounted(() => {
           <div
             v-for="(question, index) in examDetail.questions"
             :key="question.id"
-            class="question-item"
+            :class="['question-item', { 'question-item-selected': isQuestionSelectedForDelete(question.id) }]"
           >
             <div class="question-header">
-              <span class="question-number">第 {{ index + 1 }} 题</span>
+              <div class="question-header-left">
+                <el-checkbox
+                  v-if="canEdit"
+                  :model-value="isQuestionSelectedForDelete(question.id)"
+                  @change="toggleQuestionSelection(question.id)"
+                  class="question-checkbox"
+                />
+                <span class="question-number">第 {{ index + 1 }} 题</span>
+              </div>
               <div class="question-actions">
                 <el-tag size="small" type="success">{{ question.points }} 分</el-tag>
                 <el-button
@@ -576,6 +784,88 @@ onMounted(() => {
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 编辑考试信息对话框 -->
+    <el-dialog
+      v-model="editExamDialogVisible"
+      title="编辑考试信息"
+      width="600px"
+    >
+      <el-form label-width="100px">
+        <el-form-item label="考试名称" required>
+          <el-input v-model="editExamForm.exam_name" placeholder="请输入考试名称" />
+        </el-form-item>
+        <el-form-item label="学期" required>
+          <el-input v-model="editExamForm.semester" placeholder="请输入学期，如：2024-2025-1" />
+        </el-form-item>
+        <el-form-item label="考试科目" required>
+          <el-input v-model="editExamForm.subject" placeholder="请输入考试科目" />
+        </el-form-item>
+        <el-form-item label="所属班级" required>
+          <el-input v-model="editExamForm.class_name" placeholder="请输入班级名称" />
+        </el-form-item>
+        <el-form-item label="开始时间" required>
+          <el-date-picker
+            v-model="editExamForm.start_time"
+            type="datetime"
+            placeholder="请选择开始时间"
+            format="YYYY-MM-DD HH:mm:ss"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="结束时间">
+          <el-date-picker
+            v-model="editExamForm.end_time"
+            type="datetime"
+            placeholder="请选择结束时间"
+            format="YYYY-MM-DD HH:mm:ss"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="考试时限" required>
+          <el-input-number
+            v-model="editExamForm.limit_time"
+            :min="1"
+            :max="600"
+            placeholder="请输入考试时限"
+            :controls-position="'right'"
+            style="width: 100%"
+          />
+          <span style="margin-left: 8px; color: #909399">分钟</span>
+        </el-form-item>
+        <el-form-item label="总分" required>
+          <el-input-number
+            v-model="editExamForm.total_points"
+            :min="1"
+            :max="1000"
+            placeholder="请输入总分"
+            :controls-position="'right'"
+            style="width: 100%"
+          />
+          <span style="margin-left: 8px; color: #909399">分</span>
+        </el-form-item>
+        <el-form-item label="考试描述">
+          <el-input
+            v-model="editExamForm.description"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入考试描述"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editExamDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="handleSaveExam"
+        >
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -615,10 +905,22 @@ onMounted(() => {
   align-items: center;
 }
 
+.card-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .card-title {
   font-size: 16px;
   font-weight: 500;
   color: #409eff;
+}
+
+.card-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .empty-questions {
@@ -636,6 +938,12 @@ onMounted(() => {
   border-radius: 8px;
   padding: 16px;
   border: 1px solid #ebeef5;
+  transition: all 0.2s;
+}
+
+.question-item-selected {
+  background-color: #fff0f0;
+  border-color: #f8caca;
 }
 
 .question-header {
@@ -643,6 +951,12 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 12px;
+}
+
+.question-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .question-number {

@@ -51,9 +51,8 @@ export interface Question {
 export enum ExamStatus {
   DRAFT = 'draft',
   PUBLISHED = 'published',
-  IN_PROGRESS = 'in_progress',
-  FINISHED = 'finished',
-  GRADED = 'graded'
+  ONGOING = 'ongoing',
+  FINISHED = 'finished'
 }
 
 // 考试
