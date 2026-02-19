@@ -1,5 +1,5 @@
 import { request } from '../client'
-import type { Exam, ExamRecord, QuestionBank, QuestionBankRequest, QuestionForm, StudentGrade, GradeStatistics, GradeFilterRequest, AnalyticsData, AnalyticsFilterRequest, CheatingRecord, ClassExam, PageResponse } from '@/types'
+import type { Exam, ExamRecord, QuestionBank, QuestionBankRequest, QuestionForm, StudentGrade, GradeStatistics, GradeFilterRequest, AnalyticsData, AnalyticsFilterRequest, CheatingRecord, ClassExam, PageResponse, ExamDetail, Question } from '@/types'
 
 // 教师端 API
 export const teacherApi = {
@@ -10,7 +10,7 @@ export const teacherApi = {
 
   // 创建考试
   createExam(data: Partial<Exam>) {
-    return request.post<Exam>('/teacher/exams', data)
+    return request.post<Exam>('/teacher/exams/create', data)
   },
 
   // 更新考试
@@ -43,6 +43,31 @@ export const teacherApi = {
   // 获取考试统计分析
   getStatistics(examId: number) {
     return request.get(`/teacher/statistics?exam_id=${examId}`)
+  },
+
+  // 获取考试详情（包含题目列表）
+  getExamDetail(examId: number) {
+    return request.get<ExamDetail>(`/teacher/exams/detail/${examId}`)
+  },
+
+  // 添加题目到考试
+  addQuestionsToExam(examId: number, questionIds: number[], questionPoints: Record<number, number> = {}) {
+    return request.post(`/teacher/exams/${examId}/questions`, {
+      question_ids: questionIds,
+      question_points: questionPoints
+    })
+  },
+
+  // 从考试中删除题目
+  removeQuestionFromExam(examId: number, questionId: number) {
+    return request.delete(`/teacher/exams/${examId}/questions/${questionId}`)
+  },
+
+  // 批量更新考试题目分值
+  updateQuestionPoints(examId: number, questionPoints: Record<number, number>) {
+    return request.put(`/teacher/exams/${examId}/questions/points`, {
+      question_points: questionPoints
+    })
   },
 
   // ========== 题库相关 API ==========

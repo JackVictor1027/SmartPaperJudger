@@ -59,18 +59,18 @@ export enum ExamStatus {
 // 考试
 export interface Exam {
   id: number
-  title: string
-  description: string
-  subject?: string
-  class_id: number
-  teacher_id: number
-  start_time: string
-  end_time: string
-  duration: number
-  total_points: number
+  exam_id:string
+  exam_name: string,
+  description: string,
+  semester: string,
+  subject: string,
+  class_name: string,
+  start_time: string,
+  end_time: string,
+  limit_time: number,
+  total_points: number,
+  creator_id: number,
   status: ExamStatus
-  created_at: string
-  updated_at: string
 }
 
 // 考卷
@@ -301,4 +301,15 @@ export interface Conversation {
   title?: string
   created_at: string
   updated_at: string
+}
+
+// 考试详情（包含题目列表）
+export interface ExamDetail extends Exam {
+  questions: Question[]
+}
+
+// 添加题目到考试请求
+export interface AddQuestionToExamRequest {
+  exam_id: number
+  question_ids: number[]
 }

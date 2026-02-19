@@ -65,8 +65,12 @@ CREATE TABLE exam (
     exam_name VARCHAR(100) NOT NULL,
     semester CHAR(30) NOT NULL,
     subject VARCHAR(50) NOT NULL,
+    class_name VARCHAR(50) NOT NULL,
+    description TEXT,
     start_time TIMESTAMP NOT NULL,
+    end_time TIMESTAMP,
     limit_time INT NOT NULL,
+    total_points INT DEFAULT 100,
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'ongoing', 'finished', 'archived')),
     creator_id INT NOT NULL,
     FOREIGN KEY (creator_id) REFERENCES teacher(id)
@@ -74,18 +78,26 @@ CREATE TABLE exam (
 
 COMMENT ON COLUMN exam.exam_id IS '考试编号';
 COMMENT ON COLUMN exam.exam_name IS '考试名称';
+COMMENT ON COLUMN exam.semester IS '学期';
 COMMENT ON COLUMN exam.subject IS '考试科目';
+COMMENT ON COLUMN exam.class_name IS '班级名称';
+COMMENT ON COLUMN exam.description IS '考试描述';
 COMMENT ON COLUMN exam.start_time IS '开始时间';
+COMMENT ON COLUMN exam.end_time IS '结束时间';
 COMMENT ON COLUMN exam.limit_time IS '考试时限（分钟）';
+COMMENT ON COLUMN exam.total_points IS '总分';
 COMMENT ON COLUMN exam.status IS '考试状态';
 COMMENT ON COLUMN exam.creator_id IS '出卷人（教师ID）';
 
 -- 考卷（考试-题目关联表）
 CREATE TABLE exam_paper (
-    exam_id VARCHAR(50) NOT NULL,
+    exam_id INT NOT NULL,
     question_id INT NOT NULL,
-    PRIMARY KEY (exam_id, question_id),
-    FOREIGN KEY (exam_id) REFERENCES exam(exam_id) ON DELETE CASCADE,
+    bank_id INT NOT NULL ,
+    point INT DEFAULT 10,
+    PRIMARY KEY (exam_id, bank_id,question_id),
+    FOREIGN KEY (bank_id) REFERENCES question_bank(id) ON DELETE CASCADE,
+    FOREIGN KEY (exam_id) REFERENCES exam(id) ON DELETE CASCADE,
     FOREIGN KEY (question_id) REFERENCES question(id) ON DELETE CASCADE
 );
 
@@ -115,6 +127,7 @@ CREATE TABLE exam_score_summary (
     total_score NUMERIC(6,2) DEFAULT 0.00,
     rank_in_class INT,
     feedback_url VARCHAR(255),
+    exam_name VARCHAR(50),
     PRIMARY KEY (exam_id, student_id),
     FOREIGN KEY (exam_id) REFERENCES exam(exam_id) ON DELETE CASCADE,
     FOREIGN KEY (student_id) REFERENCES student(id) ON DELETE CASCADE

@@ -35,8 +35,8 @@ const fetchExams = async () => {
       page: pagination.page,
       page_size: pagination.page_size
     })
-    exams.value = response.data.items
-    pagination.total = response.data.total
+    exams.value = response.items
+    pagination.total = response.total
   } catch (error) {
     ElMessage.error('获取考试列表失败')
   } finally {
@@ -119,7 +119,7 @@ const handleBatchDelete = async () => {
 const handlePublish = async (exam: Exam) => {
   try {
     await ElMessageBox.confirm(
-      `确定要发布考试"${exam.title}"吗？`,
+      `确定要发布考试"${exam.exam_name}"吗？`,
       '提示',
       {
         confirmButtonText: '确定',
@@ -156,7 +156,7 @@ const handleEdit = (exam: Exam) => {
 const handleDelete = async (exam: Exam) => {
   try {
     await ElMessageBox.confirm(
-      `确定要删除考试"${exam.title}"吗？`,
+      `确定要删除考试"${exam.exam_name}"吗？`,
       '提示',
       {
         confirmButtonText: '确定',
@@ -262,7 +262,11 @@ onMounted(() => {
         stripe
       >
         <el-table-column type="selection" width="55" />
-        <el-table-column prop="title" label="考试名称" min-width="180" />
+        <el-table-column prop="title" label="考试名称" min-width="180" >
+          <template #default="{ row }">
+            {{ row.exam_name || '-' }}
+          </template>
+        </el-table-column>
         <el-table-column prop="subject" label="考试科目" width="120">
           <template #default="{ row }">
             {{ row.subject || '-' }}
@@ -275,7 +279,7 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="考试时限" width="120">
           <template #default="{ row }">
-            {{ formatDuration(row.duration) }}
+            {{ formatDuration(row.limit_time) }}
           </template>
         </el-table-column>
         <el-table-column prop="status" label="状态" width="100">
@@ -307,6 +311,7 @@ onMounted(() => {
               阅卷
             </el-button>
             <el-button
+                v-if="row.status === 'ongoing' || row.status === 'finished'"
               type="primary"
               size="small"
               link
@@ -316,6 +321,7 @@ onMounted(() => {
               查看
             </el-button>
             <el-button
+                v-if="row.status === 'draft'"
               type="primary"
               size="small"
               link

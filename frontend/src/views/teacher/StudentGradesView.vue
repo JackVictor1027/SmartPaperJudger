@@ -52,8 +52,10 @@ const semesterOptions = ref([
   { label: '2026第一学年', value: '2026第一学年' },
   { label: '2026第二学年', value: '2026第二学年' },
   { label: '2025第一学年', value: '2025第一学年' },
-  { label: '2025第二学年', value: '2025第二学年' }
+  { label: '2025第二学年', value: '2025第二学年' },
+  { label: '2024第一学年', value: '2024第一学年' }
 ])
+
 
 const sortOptions = ref([
   { label: '成绩从高到低', value: 'score_desc' },
