@@ -23,26 +23,16 @@ const fetchExams = async () => {
   }
 }
 
-// 开始考试
-const handleStartExam = async (exam: Exam) => {
-  try {
-    await studentApi.startExam(exam.id)
-    router.push(`/student/exams/${exam.id}`)
-  } catch (error) {
-    ElMessage.error('启动考试失败，请重试')
-  }
-}
-
 // 格式化时间
-const formatTime = (time: string) => {
+const formatTime = (time: string | null) => {
+  if (!time) return '-'
   const date = new Date(time)
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   const hours = String(date.getHours()).padStart(2, '0')
   const minutes = String(date.getMinutes()).padStart(2, '0')
-  const seconds = String(date.getSeconds()).padStart(2, '0')
-  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
+  return `${year}-${month}-${day} ${hours}:${minutes}`
 }
 
 // 格式化时长
@@ -50,52 +40,69 @@ const formatDuration = (minutes: number) => {
   const hours = Math.floor(minutes / 60)
   const mins = minutes % 60
   if (hours > 0) {
-    return `${hours}小时`
+    return `${hours}小时${mins}分钟`
   }
   return `${mins}分钟`
 }
 
-// 检查考试是否可用
-const isExamAvailable = (exam: Exam) => {
+// 获取考试状态信息
+const getExamStatus = (exam: Exam) => {
   const now = new Date()
-  const start = new Date(exam.start_time)
-  const end = new Date(exam.end_time)
-  return now >= start && now <= end && exam.status === 'published'
+  const start = exam.start_time ? new Date(exam.start_time) : null
+  const end = exam.end_time ? new Date(exam.end_time) : null
+
+  // 考试开始前
+  if (start && now < start) {
+    return {
+      text: '未开始',
+      color: '#606266',
+      canViewDetail: true,
+      canStartExam: false
+    }
+  }
+
+  // 考试进行中
+  if (start && end && now >= start && now < end) {
+    return {
+      text: '进行中',
+      color: '#1E90FF',
+      canViewDetail: true,
+      canStartExam: true
+    }
+  }
+
+  // 考试已结束
+  if (end && now >= end) {
+    return {
+      text: '已结束',
+      color: '#909399',
+      canViewDetail: true,
+      canStartExam: false
+    }
+  }
+
+  // 默认状态（时间未设置）
+  return {
+    text: '未开始',
+    color: '#606266',
+    canViewDetail: true,
+    canStartExam: false
+  }
 }
 
-// 获取考试状态文本
-const getExamStatusText = (exam: Exam) => {
-  const now = new Date()
-  const start = new Date(exam.start_time)
-  const end = new Date(exam.end_time)
-
-  if (exam.status !== 'published') {
-    return '未发布'
-  }
-  if (now < start) {
-    return '未开始'
-  }
-  if (now > end) {
-    return '已结束'
-  }
-  return '进行中'
+// 查看考试详情
+const handleViewDetail = (exam: Exam) => {
+  router.push(`/student/exams/${exam.id}`)
 }
 
-// 获取状态文本颜色
-const getStatusColor = (exam: Exam) => {
-  const status = getExamStatusText(exam)
-  if (status === '进行中') {
-    return '#1E90FF'
+// 开始考试
+const handleStartExam = async (exam: Exam) => {
+  try {
+    await studentApi.startExam(exam.id)
+    router.push(`/student/exams/${exam.id}`)
+  } catch (error: any) {
+    ElMessage.error(error.response?.data?.detail || '启动考试失败，请重试')
   }
-  if (status === '已结束') {
-    return '#909399'
-  }
-  return '#606266'
-}
-
-// 判断是否可以进入考试
-const canEnterExam = (exam: Exam) => {
-  return isExamAvailable(exam)
 }
 
 onMounted(() => {
@@ -119,40 +126,60 @@ onMounted(() => {
         class="exams-table"
         :empty-text="'暂无考试'"
       >
-        <el-table-column prop="title" label="考试名称" min-width="150" />
+        <el-table-column prop="exam_name" label="考试名称" min-width="150" />
         <el-table-column prop="subject" label="考试科目" width="120">
           <template #default="{ row }">
             {{ row.subject || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="考试开始时间" width="180">
+        <el-table-column label="考试开始时间" width="160">
           <template #default="{ row }">
             {{ formatTime(row.start_time) }}
           </template>
         </el-table-column>
+        <el-table-column label="考试结束时间" width="160">
+          <template #default="{ row }">
+            {{ formatTime(row.end_time) }}
+          </template>
+        </el-table-column>
         <el-table-column label="考试时限" width="100">
           <template #default="{ row }">
-            {{ formatDuration(row.duration) }}
+            {{ formatDuration(row.limit_time) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="总分" width="80">
+          <template #default="{ row }">
+            {{ row.total_points }}
           </template>
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <span class="status-text" :style="{ color: getStatusColor(row) }">
-              {{ getExamStatusText(row) }}
+            <span class="status-text" :style="{ color: getExamStatus(row).color }">
+              {{ getExamStatus(row).text }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column label="操作" width="200" fixed="right" align="center">
           <template #default="{ row }">
-            <el-link
-              v-if="canEnterExam(row)"
+            <el-button
+              v-if="getExamStatus(row).canViewDetail"
               type="primary"
-              :underline="false"
+              link
+              @click="handleViewDetail(row)"
+            >
+              查看详情
+            </el-button>
+            <el-button
+              v-if="getExamStatus(row).canStartExam"
+              type="success"
+              link
               @click="handleStartExam(row)"
             >
               进入考试
-            </el-link>
-            <span v-else class="disabled-action">不可进入</span>
+            </el-button>
+            <span v-if="!getExamStatus(row).canStartExam && !getExamStatus(row).canViewDetail" class="disabled-action">
+              不可进入
+            </span>
           </template>
         </el-table-column>
       </el-table>

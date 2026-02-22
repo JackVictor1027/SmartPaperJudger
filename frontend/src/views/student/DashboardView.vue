@@ -63,7 +63,11 @@ onMounted(() => {
       </template>
 
       <el-table v-loading="loading" :data="availableExams.slice(0, 5)" stripe>
-        <el-table-column prop="title" label="考试名称" />
+        <el-table-column prop="title" label="考试名称" >
+          <template #default="{ row }">
+            {{ row.exam_name }}
+          </template>
+        </el-table-column>
         <el-table-column prop="start_time" label="开始时间" width="180">
           <template #default="{ row }">
             {{ new Date(row.start_time).toLocaleString() }}

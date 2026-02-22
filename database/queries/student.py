@@ -65,6 +65,17 @@ class StudentQuery(BaseQuery):
         """
         return await self.execute(sql, {"student_id": student_id}, fetch="one")
 
+    async def get_class_name(self, student_id: int) -> Optional[str]:
+        """获取学生所在班级名称"""
+        sql = """
+            SELECT c.class_name
+            FROM student s
+            JOIN class c ON s.class_id = c.id
+            WHERE s.id = :student_id
+        """
+        result = await self.execute(sql, {"student_id": student_id}, fetch="one")
+        return result["class_name"] if result else None
+
     async def get_exam_scores(self, student_id: int) -> list[dict]:
         """获取学生所有考试成绩"""
         sql = """
