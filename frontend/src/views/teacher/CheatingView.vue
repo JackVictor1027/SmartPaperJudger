@@ -3,7 +3,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Plus, Delete, View } from '@element-plus/icons-vue'
 import { teacherApi } from '@/api/modules/teacher'
-import type { CheatingRecord } from '@/types'
+import type { ExamOption,CheatingRecord } from '@/types'
 
 // 作弊记录数据
 const records = ref<CheatingRecord[]>([])
@@ -22,15 +22,27 @@ const filter = reactive({
 })
 
 // 考试选项（用于筛选）
-const examOptions = ref([
-  { label: 'Python基础知识考试', value: 1 },
-  { label: '数据结构期中考试', value: 2 },
-  { label: '操作系统期末考试', value: 3 }
-])
+const examOptions = ref<ExamOption[]>([])
 
 // 详情对话框
 const detailDialogVisible = ref(false)
 const currentRecord = ref<CheatingRecord | null>(null)
+
+const fetchExams = async () =>{
+  try {
+    const response = await teacherApi.getExams({
+      page: pagination.page,
+      page_size: pagination.page_size,
+      ...filter
+    })
+    examOptions.value = response.items
+    pagination.total = response.total
+  } catch (error) {
+    ElMessage.error('获取考试记录失败')
+  } finally {
+    loading.value = false
+  }
+}
 
 // 获取作弊记录列表
 const fetchRecords = async () => {
@@ -41,8 +53,8 @@ const fetchRecords = async () => {
       page_size: pagination.page_size,
       ...filter
     })
-    records.value = response.data.items
-    pagination.total = response.data.total
+    records.value = response.items
+    pagination.total = response.total
   } catch (error) {
     ElMessage.error('获取作弊记录失败')
   } finally {
@@ -153,6 +165,7 @@ const getRiskText = (type: string) => {
 }
 
 onMounted(() => {
+  fetchExams()
   fetchRecords()
 })
 </script>
@@ -184,9 +197,9 @@ onMounted(() => {
           >
             <el-option
               v-for="item in examOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
+              :key="item.exam_id"
+              :label="item.exam_name"
+              :value="item.exam_name"
             />
           </el-select>
         </el-form-item>

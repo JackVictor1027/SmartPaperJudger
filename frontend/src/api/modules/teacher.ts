@@ -158,8 +158,15 @@ export const teacherApi = {
   },
 
   // ========== 数据统计相关 API ==========
+  // 获取已完成考试列表（用于统计页面选择）
+  getAnalyticsExams(params?: { class_name?: string; semester?: string }) {
+    return request.get<
+      { id: number; exam_id: string; exam_name: string; class_name: string; semester: string; subject: string; start_time: string | null; end_time: string | null }[]
+    >('/teacher/analytics/exams', { params })
+  },
+
   // 获取数据统计
-  getAnalytics(params?: AnalyticsFilterRequest) {
+  getAnalytics(params?: { exam_id?: number; class_name?: string; semester?: string }) {
     return request.get<AnalyticsData>('/teacher/analytics', { params })
   },
 

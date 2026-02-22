@@ -205,3 +205,42 @@ class TeacherCreate(BaseQuery):
             returning="id"
         )
         return result
+
+    async def delete_exam(self, exam_id: int):
+        """
+        删除考试
+        :param exam_id: 考试ID (exam.id)
+        :return: 删除的考试信息
+        """
+        from ..base import QueryCondition, QueryOptions
+
+        # 先删除关联的考试答题记录
+        await self.execute(
+            "DELETE FROM exam_record WHERE exam_id = (SELECT exam_id FROM exam WHERE id = :exam_id)",
+            {"exam_id": exam_id},
+            fetch="none"
+        )
+
+        # 删除关联的成绩汇总
+        await self.execute(
+            "DELETE FROM exam_score_summary WHERE exam_id = (SELECT exam_id FROM exam WHERE id = :exam_id)",
+            {"exam_id": exam_id},
+            fetch="none"
+        )
+
+        # 删除关联的试卷题目
+        await self.execute(
+            "DELETE FROM exam_paper WHERE exam_id = :exam_id",
+            {"exam_id": exam_id},
+            fetch="none"
+        )
+
+        # 删除考试
+        result = await self.delete(
+            "exam",
+            QueryOptions(conditions=[QueryCondition(field="id", value=exam_id)]),
+            returning="*"
+        )
+
+        await self._session.commit()
+        return result

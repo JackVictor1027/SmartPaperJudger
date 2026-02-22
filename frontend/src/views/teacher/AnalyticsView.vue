@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Search, TrendCharts } from '@element-plus/icons-vue'
+import { Search, TrendCharts, User, DataLine, CircleCheck } from '@element-plus/icons-vue'
 import { teacherApi } from '@/api/modules/teacher'
-import type { AnalyticsData, AnalyticsFilterRequest } from '@/types'
+import {ExamOption,AnalyticsData} from '@/types'
 
 // 统计数据
 const analyticsData = ref<AnalyticsData>({
@@ -20,12 +20,17 @@ const analyticsData = ref<AnalyticsData>({
 })
 
 const loading = ref(false)
+const examLoading = ref(false)
 
 // 筛选条件
-const filter = reactive<AnalyticsFilterRequest>({
+const filter = reactive<{
+  class_name: string
+  semester: string
+  exam_id: number | null
+}>({
   class_name: '',
-  subject: '',
-  semester: ''
+  semester: '',
+  exam_id: null
 })
 
 // 下拉选项
@@ -36,13 +41,6 @@ const classOptions = ref([
   { label: '22软工二班', value: '22软工二班' }
 ])
 
-const subjectOptions = ref([
-  { label: '操作系统', value: '操作系统' },
-  { label: '数据结构', value: '数据结构' },
-  { label: '计算机网络', value: '计算机网络' },
-  { label: 'Python程序设计', value: 'Python程序设计' }
-])
-
 const semesterOptions = ref([
   { label: '2026第一学年', value: '2026第一学年' },
   { label: '2026第二学年', value: '2026第二学年' },
@@ -50,12 +48,67 @@ const semesterOptions = ref([
   { label: '2025第二学年', value: '2025第二学年' }
 ])
 
+// 考试选项列表
+const examOptions = ref<ExamOption[]>([])
+
+// 获取已完成考试列表
+const fetchExamList = async () => {
+  if (!filter.class_name || !filter.semester) {
+    examOptions.value = []
+    filter.exam_id = null
+    return
+  }
+
+  examLoading.value = true
+  try {
+    const response = await teacherApi.getAnalyticsExams({
+      class_name: filter.class_name,
+      semester: filter.semester
+    })
+    examOptions.value = response
+    // 默认选择第一场考试
+    if (response.length > 0) {
+      filter.exam_id = response[0].id
+    } else {
+      filter.exam_id = null
+    }
+  } catch (error) {
+    ElMessage.error('获取考试列表失败')
+    examOptions.value = []
+    filter.exam_id = null
+  } finally {
+    examLoading.value = false
+  }
+}
+
 // 获取统计数据
 const fetchAnalytics = async () => {
+  if (!filter.exam_id) {
+    // 没有选择考试时，返回空数据
+    analyticsData.value = {
+      overview: {
+        total_exams: 0,
+        total_students: 0,
+        average_score: 0,
+        pass_rate: 0
+      },
+      score_distribution: [],
+      score_trend: [],
+      question_accuracy: [],
+      class_participation: []
+    }
+    maxDistribution.value = 0
+    return
+  }
+
   loading.value = true
   try {
-    const response = await teacherApi.getAnalytics(filter)
-    analyticsData.value = response.data
+    const response = await teacherApi.getAnalytics({
+      exam_id: filter.exam_id
+    })
+    analyticsData.value = response
+    // 更新最大分布值
+    updateMaxDistribution()
   } catch (error) {
     ElMessage.error('获取统计数据失败')
   } finally {
@@ -71,9 +124,22 @@ const applyFilter = () => {
 // 重置筛选
 const resetFilter = () => {
   filter.class_name = ''
-  filter.subject = ''
   filter.semester = ''
-  fetchAnalytics()
+  filter.exam_id = null
+  examOptions.value = []
+  analyticsData.value = {
+    overview: {
+      total_exams: 0,
+      total_students: 0,
+      average_score: 0,
+      pass_rate: 0
+    },
+    score_distribution: [],
+    score_trend: [],
+    question_accuracy: [],
+    class_participation: []
+  }
+  maxDistribution.value = 0
 }
 
 // 格式化百分比
@@ -102,12 +168,29 @@ const maxDistribution = ref(0)
 const updateMaxDistribution = () => {
   if (analyticsData.value.score_distribution.length > 0) {
     maxDistribution.value = Math.max(...analyticsData.value.score_distribution.map(d => d.count))
+  } else {
+    maxDistribution.value = 0
   }
 }
 
-onMounted(() => {
+// 监听班级和学期变化，自动获取考试列表
+watch([() => filter.class_name, () => filter.semester], () => {
+  fetchExamList()
+})
+
+// 监听选择的考试变化，自动获取统计数据
+watch(() => filter.exam_id, () => {
   fetchAnalytics()
-  updateMaxDistribution()
+})
+
+// 格式化考试选项显示
+const formatExamLabel = (exam: ExamOption) => {
+  const date = exam.start_time ? new Date(exam.start_time).toLocaleDateString() : ''
+  return `${exam.exam_name} (${exam.subject})${date ? ' - ' + date : ''}`
+}
+
+onMounted(() => {
+  // 不在挂载时自动获取数据，等待用户选择班级和学期
 })
 </script>
 
@@ -135,22 +218,6 @@ onMounted(() => {
           </el-select>
         </el-form-item>
 
-        <el-form-item label="科目">
-          <el-select
-            v-model="filter.subject"
-            placeholder="请选择科目"
-            clearable
-            style="width: 160px"
-          >
-            <el-option
-              v-for="item in subjectOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-        </el-form-item>
-
         <el-form-item label="学期">
           <el-select
             v-model="filter.semester"
@@ -167,14 +234,50 @@ onMounted(() => {
           </el-select>
         </el-form-item>
 
+        <el-form-item label="考试">
+          <el-select
+            v-model="filter.exam_id"
+            placeholder="请先选择班级和学期"
+            clearable
+            :loading="examLoading"
+            :disabled="!filter.class_name || !filter.semester"
+            style="width: 280px"
+          >
+            <el-option
+              v-for="item in examOptions"
+              :key="item.id"
+              :label="formatExamLabel(item)"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
+
         <el-form-item>
-          <el-button type="primary" :icon="Search" @click="applyFilter">
-            确定
+          <el-button type="primary" :icon="Search" @click="applyFilter" :disabled="!filter.exam_id">
+            刷新
           </el-button>
           <el-button @click="resetFilter">重置</el-button>
         </el-form-item>
       </el-form>
     </el-card>
+
+    <!-- 提示信息 -->
+    <el-alert
+      v-if="!filter.class_name || !filter.semester"
+      title="请先选择班级和学期查看数据"
+      type="info"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 20px"
+    />
+    <el-alert
+      v-else-if="examOptions.length === 0 && !examLoading"
+      title="该班级在该学期没有已完成的考试"
+      type="warning"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 20px"
+    />
 
     <!-- 统计概览卡片 -->
     <div class="overview-cards">
@@ -245,7 +348,7 @@ onMounted(() => {
               <div
                 class="distribution-bar"
                 :style="{
-                  width: getDistributionBarWidth(item.count, maxDistribution),
+                  width: getDistributionBarWidth(item.count, maxDistribution || 1),
                   backgroundColor: getDistributionColor(item.range)
                 }"
               />

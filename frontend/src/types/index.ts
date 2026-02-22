@@ -47,6 +47,18 @@ export interface Question {
   analysis?: string
 }
 
+// 考试选项类型
+export interface ExamOption {
+  id: number
+  exam_id: string
+  exam_name: string
+  class_name: string
+  semester: string
+  subject: string
+  start_time: string | null
+  end_time: string | null
+}
+
 // 考试状态
 export enum ExamStatus {
   DRAFT = 'draft',
@@ -280,8 +292,8 @@ export interface AnalyticsData {
 
 // 统计筛选请求
 export interface AnalyticsFilterRequest {
+  exam_id?: number
   class_name?: string
-  subject?: string
   semester?: string
 }
 

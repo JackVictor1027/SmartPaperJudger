@@ -15,7 +15,7 @@ const fetchExams = async () => {
   loading.value = true
   try {
     const response = await studentApi.getAvailableExams()
-    exams.value = response.data
+    exams.value = response
   } catch (error) {
     ElMessage.error('获取考试列表失败')
   } finally {
