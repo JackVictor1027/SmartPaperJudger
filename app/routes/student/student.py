@@ -8,7 +8,7 @@ import json
 import logging
 
 from database import get_session
-from database.queries import StudentQuery
+from database.queries import StudentQuery, ExamQuery
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/student", tags=["student"])
@@ -59,6 +59,10 @@ class LoginRequest(BaseModel):
     username: str
     password: str
     role: Literal["teacher", "student"]
+
+
+class SubmitExamRequest(BaseModel):
+    answers: List[dict]  # [{"question_id": int, "answer": str}, ...]
 
 
 # ==================== 认证相关 ====================
@@ -248,6 +252,122 @@ async def get_exam_detail(
     return response
 
 
+# ==================== 评分辅助函数 ====================
+async def get_exam_questions_with_answers(session: AsyncSession, exam_id: int) -> dict:
+    """
+    获取考试的所有题目、分值和正确答案
+
+    返回格式: {question_id: {"point": int, "correct_answer": str, "type": str}}
+    """
+    sql = """
+        SELECT
+            q.id as question_id,
+            q.answer,
+            q.type,
+            ep.point
+        FROM exam_paper ep
+        JOIN question q ON ep.question_id = q.id
+        WHERE ep.exam_id = :exam_id
+        ORDER BY q.id
+    """
+    result = await session.execute(text(sql), {"exam_id": exam_id})
+    rows = result.fetchall()
+
+    questions = {}
+    for row in rows:
+        # 解析 question.answer JSON 字段获取 correct_answer
+        answer_data = json.loads(row.answer) if row.answer else {}
+        questions[row.question_id] = {
+            "point": row.point,
+            "correct_answer": answer_data.get("correct_answer", ""),
+            "type": row.type
+        }
+    return questions
+
+
+def compare_answer(student_answer: str, correct_answer: str, question_type: str) -> bool:
+    """
+    比较学生答案与正确答案
+
+    Args:
+        student_answer: 学生的答案
+        correct_answer: 正确答案
+        question_type: 题目类型 (single_choice, multi_choice, short_answer, code)
+
+    Returns:
+        bool: 答案是否正确
+    """
+    if not student_answer or not correct_answer:
+        return False
+
+    # 去除首尾空格
+    student_answer = student_answer.strip()
+    correct_answer = correct_answer.strip()
+
+    if question_type == "multi_choice":
+        # 多选题：需要将选项排序后比较（处理 "A,B" vs "B,A" 的情况）
+        student_set = set(sorted(student_answer.replace(" ", "").split(",")))
+        correct_set = set(sorted(correct_answer.replace(" ", "").split(",")))
+        return student_set == correct_set
+    else:
+        # 单选题、简答题、代码题：直接比较
+        return student_answer == correct_answer
+
+
+async def calculate_and_save_scores(
+    session: AsyncSession,
+    exam_query: ExamQuery,
+    exam_id: str,
+    student_id: int,
+    student_answers: list[dict],
+    questions_data: dict
+) -> float:
+    """
+    计算每题得分并保存到 exam_record 表
+
+    Args:
+        session: 数据库会话
+        exam_query: ExamQuery 实例
+        exam_id: 考试ID (exam.exam_id, 字符串)
+        student_id: 学生ID
+        student_answers: 学生提交的答案 [{"question_id": int, "answer": str}, ...]
+        questions_data: 题目数据 {question_id: {"point": int, "correct_answer": str, "type": str}}
+
+    Returns:
+        float: 总分
+    """
+    total_score = 0.0
+
+    # 构建学生答案字典，便于快速查找
+    student_answer_dict = {ans["question_id"]: ans.get("answer", "") for ans in student_answers}
+
+    # 遍历所有题目，计算得分
+    for question_id, q_data in questions_data.items():
+        student_answer = student_answer_dict.get(question_id, "")
+        correct_answer = q_data["correct_answer"]
+        point = q_data["point"]
+        question_type = q_data["type"]
+
+        # 比较答案，确定得分
+        if compare_answer(student_answer, correct_answer, question_type):
+            score = float(point)
+        else:
+            score = 0.0
+
+        total_score += score
+
+        # 保存答题记录到 exam_record 表
+        await exam_query.submit_answer(
+            exam_id=exam_id,
+            student_id=student_id,
+            question_id=question_id,
+            answer=student_answer,
+            score=score
+        )
+
+    return total_score
+
+
 @router.post("/exams/{exam_id}/start")
 async def start_exam(
     exam_id: int,
@@ -306,20 +426,31 @@ async def start_exam(
 @router.post("/exams/{exam_id}/submit")
 async def submit_exam(
     exam_id: int,
-    request: dict,
+    request: SubmitExamRequest,
     current_student: dict = Depends(get_current_student),
     session: AsyncSession = Depends(get_session)
 ):
     """
     提交考试答案
 
+    评分逻辑：
+    1. 获取考试的所有题目、分值和正确答案
+    2. 比较学生答案与正确答案
+    3. 如果答案正确，得分 = 题目分值；否则得分 = 0
+    4. 保存每题答题记录到 exam_record 表
+    5. 计算总分并更新到 exam_score_summary 表
+    6. 计算班级排名
+
     Args:
-        exam_id: 考试ID
+        exam_id: 考试ID (exam.id)
         request: {"answers": [{"question_id": int, "answer": str}, ...]}
     """
+    student_id = current_student["id"]
     student_query = StudentQuery(session)
-    class_name = await student_query.get_class_name(current_student["id"])
+    exam_query = ExamQuery(session)
 
+    # 验证班级
+    class_name = await student_query.get_class_name(student_id)
     if not class_name:
         raise HTTPException(status_code=400, detail="学生未分配班级")
 
@@ -329,23 +460,45 @@ async def submit_exam(
         FROM exam
         WHERE id = :exam_id AND class_name = :class_name
     """
-
     exam_result = await session.execute(text(exam_sql), {"exam_id": exam_id, "class_name": class_name})
     exam_row = exam_result.fetchone()
 
     if not exam_row:
         raise HTTPException(status_code=404, detail="考试不存在或无权访问")
 
-    # TODO: 实现答案提交逻辑
-    # 1. 验证答案格式
-    # 2. 保存答题记录
-    # 3. 计算分数
-    # 4. 更新成绩汇总
+    # 获取考试的所有题目、分值和正确答案
+    questions_data = await get_exam_questions_with_answers(session, exam_id)
 
-    logger.info(f"学生 [{current_student['name']}] 提交考试 [{exam_row.exam_name}]")
+    if not questions_data:
+        raise HTTPException(status_code=400, detail="考试没有题目")
+
+    # 计算每题得分并保存到 exam_record 表
+    total_score = await calculate_and_save_scores(
+        session=session,
+        exam_query=exam_query,
+        exam_id=exam_row.exam_id,  # 使用 exam_id (字符串) 而不是 id
+        student_id=student_id,
+        student_answers=request.answers,
+        questions_data=questions_data
+    )
+
+    # 更新成绩汇总表（排名将在考试结束后由后台线程统一计算）
+    await exam_query.update_score_summary(
+        exam_id=exam_row.exam_id,
+        student_id=student_id,
+        total_score=total_score,
+        rank=None,  # 排名暂不计算，由后台线程在考试结束后统一计算
+        feedback_url=None,
+        exam_name=exam_row.exam_name
+    )
+
+    logger.info(f"学生 [{current_student['name']}] 提交考试 [{exam_row.exam_name}]，得分: {total_score}")
 
     return {
-        "message": "提交成功"
+        "message": "提交成功",
+        "total_score": total_score,
+        "exam_id": exam_row.exam_id,
+        "exam_name": exam_row.exam_name
     }
 
 

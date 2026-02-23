@@ -254,8 +254,8 @@ onMounted(() => {
                 v-for="(option, optIndex) in question.options"
                 :key="optIndex"
                 class="option-item"
-                :class="{ selected: isSingleSelected(question.id, String(optIndex)) }"
-                @click="handleSingleChoice(question.id, String(optIndex))"
+                :class="{ selected: isSingleSelected(question.id, ['A', 'B', 'C', 'D'][optIndex]) }"
+                @click="handleSingleChoice(question.id, ['A', 'B', 'C', 'D'][optIndex])"
               >
                 <span class="option-label">{{ ['A', 'B', 'C', 'D'][optIndex] }}.</span>
                 <span class="option-text">{{ option }}</span>
@@ -268,8 +268,8 @@ onMounted(() => {
                 v-for="(option, optIndex) in question.options"
                 :key="optIndex"
                 class="option-item"
-                :class="{ selected: isMultipleSelected(question.id, String(optIndex)) }"
-                @click="handleMultipleChoice(question.id, String(optIndex))"
+                :class="{ selected: isMultipleSelected(question.id, ['A', 'B', 'C', 'D'][optIndex]) }"
+                @click="handleMultipleChoice(question.id, ['A', 'B', 'C', 'D'][optIndex])"
               >
                 <span class="option-label">{{ ['A', 'B', 'C', 'D'][optIndex] }}.</span>
                 <span class="option-text">{{ option }}</span>

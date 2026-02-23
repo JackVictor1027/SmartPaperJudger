@@ -194,24 +194,19 @@ class ExamQuery(BaseQuery):
         total_score: float,
         rank: int,
         feedback_url: Optional[str] = None,
+        exam_name: Optional[str] = None,
     ) -> None:
         """更新学生成绩汇总"""
-        data = {
-            "total_score": total_score,
-            "rank_in_class": rank,
-        }
-        if feedback_url:
-            data["feedback_url"] = feedback_url
-
         await self.execute(
             """
-            INSERT INTO exam_score_summary (exam_id, student_id, total_score, rank_in_class, feedback_url)
-            VALUES (:exam_id, :student_id, :total_score, :rank, :feedback_url)
+            INSERT INTO exam_score_summary (exam_id, student_id, total_score, rank_in_class, feedback_url, exam_name)
+            VALUES (:exam_id, :student_id, :total_score, :rank, :feedback_url, :exam_name)
             ON CONFLICT (exam_id, student_id)
             DO UPDATE SET
                 total_score = EXCLUDED.total_score,
                 rank_in_class = EXCLUDED.rank_in_class,
-                feedback_url = COALESCE(EXCLUDED.feedback_url, exam_score_summary.feedback_url)
+                feedback_url = COALESCE(EXCLUDED.feedback_url, exam_score_summary.feedback_url),
+                exam_name = COALESCE(EXCLUDED.exam_name, exam_score_summary.exam_name)
             """,
             {
                 "exam_id": exam_id,
@@ -219,5 +214,9 @@ class ExamQuery(BaseQuery):
                 "total_score": total_score,
                 "rank": rank,
                 "feedback_url": feedback_url,
-            }
+                "exam_name": exam_name,
+            },
+            fetch="none"
         )
+        await self._session.commit()
+

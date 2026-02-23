@@ -5,11 +5,12 @@
 - draft -> published: 教师手动发布
 - published -> ongoing: 到达开始时间
 - ongoing -> finished: 到达结束时间
+- finished -> graded: 完成排名计算
 """
 import asyncio
 import logging
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -79,7 +80,7 @@ class ExamStatusProcess:
                   AND start_time <= :now
                   AND (end_time IS NULL OR end_time > :now)
             )
-            RETURNING id, exam_name
+            RETURNING id, exam_id, exam_name
         """
 
         result = await session.execute(
@@ -106,7 +107,7 @@ class ExamStatusProcess:
                   AND end_time IS NOT NULL
                   AND end_time <= :now
             )
-            RETURNING id, exam_name
+            RETURNING id, exam_id, exam_name
         """
 
         result = await session.execute(
@@ -121,10 +122,70 @@ class ExamStatusProcess:
 
         finished_exams = result.fetchall()
         if finished_exams:
+            # 对刚结束的考试进行排名计算
             for row in finished_exams:
                 self.logger.info(f"考试 [{row.exam_name}] (ID: {row.id}) 状态已更新为: 已结束")
+                # 触发排名计算
+                try:
+                    await self._calculate_exam_ranks(session, row.exam_id, row.exam_name)
+                except Exception as e:
+                    self.logger.error(f"计算考试 [{row.exam_name}] 排名时出错: {e}")
 
         await session.commit()
+
+    async def _calculate_exam_ranks(self, session: AsyncSession, exam_id: str, exam_name: str):
+        """
+        计算考试的班级排名
+
+        Args:
+            session: 数据库会话
+            exam_id: 考试ID (exam.exam_id)
+            exam_name: 考试名称
+        """
+        # 获取该考试所有学生的成绩，按分数降序排列
+        scores_sql = """
+            SELECT student_id, total_score
+            FROM exam_score_summary
+            WHERE exam_id = :exam_id
+            ORDER BY total_score DESC
+        """
+
+        result = await session.execute(text(scores_sql), {"exam_id": exam_id})
+        scores = result.fetchall()
+
+        if not scores:
+            self.logger.info(f"考试 [{exam_name}] 没有学生成绩，跳过排名计算")
+            return
+
+        # 计算排名并更新
+        rank = 1
+        prev_score = None
+        same_rank_count = 0
+
+        for i, row in enumerate(scores):
+            student_id = row.student_id
+            total_score = row.total_score
+
+            # 处理同分情况
+            if prev_score is not None and total_score == prev_score:
+                same_rank_count += 1
+            else:
+                rank = i + 1
+                same_rank_count = 0
+                prev_score = total_score
+
+            # 更新排名
+            update_rank_sql = """
+                UPDATE exam_score_summary
+                SET rank_in_class = :rank
+                WHERE exam_id = :exam_id AND student_id = :student_id
+            """
+            await session.execute(
+                text(update_rank_sql),
+                {"exam_id": exam_id, "student_id": student_id, "rank": rank}
+            )
+
+        self.logger.info(f"考试 [{exam_name}] 排名计算完成，共 {len(scores)} 名学生")
 
     async def _run_loop(self):
         """后台任务主循环"""
