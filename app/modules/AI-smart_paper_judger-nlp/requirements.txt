@@ -1,0 +1,18 @@
+# NLP与机器学习
+torch==2.5.1
+transformers==4.46.3
+jieba==0.42.1
+
+# 代码分析与安全执行
+RestrictedPython==7.3
+pylint==3.3.2
+black==24.10.0
+
+# 文本处理与相似度计算
+scikit-learn==1.6.1
+numpy==2.2.1
+scipy==1.14.1
+
+# 工具与辅助
+pydantic==2.10.4
+python-dotenv==1.0.1

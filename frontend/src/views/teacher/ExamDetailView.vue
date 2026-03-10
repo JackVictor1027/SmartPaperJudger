@@ -397,6 +397,13 @@ const isQuestionSelectedForDelete = (questionId: number) => {
   return selectedQuestionIdsForDelete.value.has(questionId)
 }
 
+// 文本截断处理
+const truncateText = (text: string, maxLength: number) => {
+  if (!text) return ''
+  if (text.length <= maxLength) return text
+  return text.substring(0, maxLength) + '...'
+}
+
 // 全选/取消全选题目（用于批量删除）
 const toggleSelectAllQuestions = () => {
   if (examDetail.value) {
@@ -728,9 +735,15 @@ onMounted(() => {
           </div>
           <div v-else>
             <div
-              v-for="question in bankQuestions"
+              v-for="question in bankQuestions.filter(q => q.description || q.options?.length || q.answer)"
               :key="question.id"
-              :class="['question-selection-item', { 'question-item-disabled': isQuestionInExam(question.id!) }]"
+              :class="[
+                'question-selection-item',
+                {
+                  'question-item-disabled': isQuestionInExam(question.id!),
+                  'objective-question': question.type === 'short_answer' || question.type === 'code'
+                }
+              ]"
             >
               <div class="question-selection-row">
                 <el-checkbox
@@ -741,17 +754,24 @@ onMounted(() => {
                 >
                   <div class="question-preview">
                     <div class="question-preview-header">
-                      <span class="question-preview-content">{{ question.content }}</span>
-                      <el-tag v-if="isQuestionInExam(question.id!)" size="small" type="info">已选</el-tag>
+                      <div class="question-preview-content" :title="question.description">{{ question.description }}</div>
+                      <el-tag v-if="isQuestionInExam(question.id!)" size="small" type="info" class="question-selected-tag">已选</el-tag>
                     </div>
                     <div v-if="question.options" class="question-preview-options">
-                      <span
+                      <div
                         v-for="(opt, idx) in question.options"
                         :key="idx"
                         class="preview-option"
+                        :title="opt"
                       >
-                        {{ String.fromCharCode(65 + idx) }}. {{ opt }}
-                      </span>
+                        <span class="option-label">{{ String.fromCharCode(65 + idx) }}.</span>
+                        <span class="option-text">{{ truncateText(opt, 20) }}</span>
+                      </div>
+                    </div>
+                    <!-- 主观题显示参考答案摘要 -->
+                    <div v-if="(question.type === 'short_answer' || question.type === 'code') && question.answer" class="question-preview-answer">
+                      <span class="answer-label">参考答案：</span>
+                      <span class="answer-text" :title="question.answer">{{ truncateText(question.answer, 50) }}</span>
                     </div>
                   </div>
                 </el-checkbox>
@@ -1035,13 +1055,13 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   margin-top: 16px;
+  margin-bottom: 12px;
 }
 
 .section-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
 }
 
 .step-number {
@@ -1072,10 +1092,10 @@ onMounted(() => {
 .questions-selection-list {
   max-height: 400px;
   overflow-y: auto;
-  padding-right: 8px;
   border: 1px solid #ebeef5;
   border-radius: 6px;
-  padding: 12px;
+  padding: 16px;
+  background-color: #fafafa;
 }
 
 .questions-selection-list::-webkit-scrollbar {
@@ -1094,12 +1114,15 @@ onMounted(() => {
   font-size: 14px;
 }
 
+/* 题目选择项 - 固定尺寸 */
 .question-selection-item {
-  margin-bottom: 12px;
-  padding: 12px;
-  background-color: #f5f7fa;
-  border-radius: 6px;
+  margin-bottom: 24px;
+  background-color: #fff;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
   transition: all 0.2s;
+  padding: 0;
+  overflow: hidden;
 }
 
 .question-selection-item:last-child {
@@ -1107,76 +1130,183 @@ onMounted(() => {
 }
 
 .question-selection-item.question-item-disabled {
-  background-color: #f0f0f0;
-  opacity: 0.7;
+  background-color: #f5f5f5;
+  border-color: #e0e0e0;
+  opacity: 0.8;
 }
 
 .question-selection-item.question-item-disabled:hover {
-  background-color: #f0f0f0;
+  background-color: #f5f5f5;
 }
 
-.question-selection-item:hover {
-  background-color: #ecf5ff;
-}
-
-.question-preview-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-:deep(.el-checkbox__label) {
-  width: 100%;
-  padding-left: 8px;
-}
-
-.question-preview {
-  width: 100%;
-}
-
-.question-preview-content {
-  font-size: 14px;
-  color: #303133;
-  line-height: 1.6;
-  margin-bottom: 8px;
-}
-
-.question-preview-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.preview-option {
-  font-size: 12px;
-  color: #606266;
-  padding: 4px 8px;
-  background-color: #fff;
-  border-radius: 4px;
+.question-selection-item:hover:not(.question-item-disabled) {
+  border-color: #409eff;
+  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.1);
 }
 
 /* 题目选择行样式 */
 .question-selection-row {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-}
-
-.question-point-input {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.point-label {
-  font-size: 12px;
-  color: #606266;
+  gap: 30px;
+  padding: 60px;
 }
 
 .question-checkbox {
   flex: 1;
+  min-width: 0;
+}
+
+/* 分值输入框 */
+.question-point-input {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 60px;
+  margin-top: 4px;
+}
+
+.question-point-input :deep(.el-input-number) {
+  width: 60px;
+}
+
+.question-point-input :deep(.el-input__inner) {
+  padding: 0 4px;
+  text-align: center;
+}
+
+.point-label {
+  font-size: 12px;
+  color: #909399;
+  font-weight: 500;
+}
+
+/* 题目预览样式 */
+.question-preview {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.question-preview-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.question-preview-content {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+  line-height: 1.6;
+  padding: 12px;
+  background-color: #f9f9f9;
+  border-radius: 4px;
+  border: 1px solid #e0e0e0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+  min-height: 44px;
+}
+
+.question-selected-tag {
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+/* 选项区域 - 横向排列 */
+.question-preview-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.preview-option {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 13px;
+  color: #606266;
+  padding: 8px 12px;
+  background-color: #fff;
+  border-radius: 4px;
+  border: 1px solid #dcdfe6;
+  line-height: 1.5;
+  flex: 1 1 calc(45% - 4px);
+  min-width: 200px;
+  max-width: calc(50% - 4px);
+  overflow: hidden;
+}
+
+.preview-option:hover {
+  border-color: #409eff;
+  background-color: #f0f9ff;
+}
+
+.preview-option .option-label {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: #409eff;
+  margin-top: 1px;
+}
+
+.preview-option .option-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+/* 主观题参考答案 */
+.question-preview-answer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  background-color: #f0f9ff;
+  border-radius: 4px;
+  border-left: 3px solid #409eff;
+  line-height: 1.5;
+  margin-top: 4px;
+  overflow: hidden;
+}
+
+.answer-label {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #409eff;
+}
+
+.answer-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: #606266;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+:deep(.el-checkbox__label) {
+  width: 100%;
+  padding-left: 8px;
 }
 </style>

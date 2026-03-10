@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smart-paper-judger-nlp"
+version = "0.1.0"
+description = "AI-powered automatic grading and scoring module for subjective questions and programming assignments"
+readme = "README.md"
+requires-python = ">=3.12"
+license = {text = "MIT"}
+authors = [
+    {name = "Your Name", email = "your.email@example.com"}
+]
+keywords = ["NLP", "grading", "education", "BERT", "code-analysis"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Education",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+dependencies = [
+    # NLP与机器学习
+    "torch==2.5.1",
+    "transformers==4.46.3",
+    "jieba==0.42.1",
+    # 代码分析与安全执行
+    "RestrictedPython==7.3",
+    "pylint==3.3.2",
+    "black==24.10.0",
+    # 文本处理与相似度计算
+    "scikit-learn==1.6.1",
+    "numpy==2.2.1",
+    "scipy==1.14.1",
+    # 工具与辅助
+    "pydantic==2.10.4",
+    "python-dotenv==1.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.3.4",
+    "pytest-cov==6.0.0",
+    "flake8==7.1.1",
+    "mypy==1.14.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/yourusername/smart-paper-judger-nlp"
+Repository = "https://github.com/yourusername/smart-paper-judger-nlp"
+Documentation = "https://github.com/yourusername/smart-paper-judger-nlp/blob/main/doc/README.md"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["smart_paper_judger_nlp*"]
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+testpaths = ["smart_paper_judger_nlp/tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
