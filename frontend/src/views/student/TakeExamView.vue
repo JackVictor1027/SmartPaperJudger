@@ -53,6 +53,15 @@ const formatDuration = (minutes: number) => {
 const examStatus = computed(() => {
   if (!exam.value) return null
 
+  // 已提交
+  if (exam.value.submitted) {
+    return {
+      text: '已提交',
+      color: '#67C23A',
+      canAnswer: false
+    }
+  }
+
   const now = new Date()
   const start = exam.value.start_time ? new Date(exam.value.start_time) : null
   const end = exam.value.end_time ? new Date(exam.value.end_time) : null
@@ -97,10 +106,9 @@ const hasQuestions = computed(() => {
 const getQuestionTypeText = (type: string) => {
   const typeMap: Record<string, string> = {
     single_choice: '单选题',
-    multiple_choice: '多选题',
-    fill_blank: '填空题',
+    multi_choice: '多选题',
     short_answer: '简答题',
-    essay: '论述题'
+    code: '编程题'
   }
   return typeMap[type] || type
 }
@@ -263,7 +271,7 @@ onMounted(() => {
             </div>
 
             <!-- 多选题 -->
-            <div v-if="question.type === 'multiple_choice'" class="options-list">
+            <div v-if="question.type === 'multi_choice'" class="options-list">
               <div
                 v-for="(option, optIndex) in question.options"
                 :key="optIndex"
@@ -276,13 +284,23 @@ onMounted(() => {
               </div>
             </div>
 
-            <!-- 填空题、简答题、论述题 -->
-            <div v-if="['fill_blank', 'short_answer', 'essay'].includes(question.type)" class="text-answer">
+            <!-- 简答题 -->
+            <div v-if="question.type === 'short_answer'" class="text-answer">
               <el-input
                 v-model="answers[question.id]"
                 type="textarea"
-                :rows="question.type === 'essay' ? 8 : 4"
+                :rows="4"
                 placeholder="请输入你的答案..."
+              />
+            </div>
+
+            <!-- 编程题 -->
+            <div v-if="question.type === 'code'" class="text-answer">
+              <el-input
+                v-model="answers[question.id]"
+                type="textarea"
+                :rows="12"
+                placeholder="请输入你的代码..."
               />
             </div>
           </div>

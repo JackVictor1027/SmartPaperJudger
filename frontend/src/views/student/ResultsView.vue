@@ -15,7 +15,7 @@ const fetchRecords = async () => {
   loading.value = true
   try {
     const response = await studentApi.getExamRecords()
-    records.value = response.data
+    records.value = response
   } catch (error) {
     ElMessage.error('获取考试记录失败')
   } finally {
@@ -67,15 +67,17 @@ const viewExamDetail = (record: ExamRecordWithDetails) => {
 
 // 是否可以查看试卷
 const canViewExam = (record: ExamRecordWithDetails) => {
-  return record.score !== undefined && record.status === 'graded'
+  return record.score !== undefined && record.paper_status === 'graded' && record.status === 'finished'
 }
 
 // 计算总分占比
 const getScoreDisplay = (record: ExamRecordWithDetails) => {
-  if (record.score === undefined) {
-    return '未评分'
+  // 只有当答卷状态为graded且考试状态为finished时才显示分数
+  if (record.paper_status === 'graded' && record.status === 'finished' && record.score !== undefined) {
+    return `${record.score}/${record.exam_total_points}`
   }
-  return `${record.score}/${record.exam_total_points}`
+  // 非graded状态的答卷显示"阅卷中"
+  return '阅卷中'
 }
 
 onMounted(() => {

@@ -207,7 +207,7 @@ const getStatusType = (status: ExamStatus) => {
   const statusMap: Record<ExamStatus, any> = {
     draft: 'info',
     published: 'success',
-    in_progress: 'primary',
+    ongoing: 'primary',
     finished: 'warning',
     graded: 'success'
   }
@@ -300,7 +300,7 @@ onMounted(() => {
               发布
             </el-button>
             <el-button
-              v-if="row.status === 'finished' || row.status === 'in_progress'"
+              v-if="row.status === 'finished' || row.status === 'ongoing'"
               type="primary"
               size="small"
               link

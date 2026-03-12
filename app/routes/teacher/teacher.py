@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
-from typing import Literal, Optional, List, Dict
+from typing import Literal, Optional, List, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 from datetime import datetime
@@ -11,6 +11,12 @@ import logging
 from database import get_session
 from database.queries import TeacherQuery
 from database.queries.teacher import TeacherCreate
+from database.queries.exam import ExamQuery
+from app.services.ai_grader import (
+    grade_description_question,
+    grade_programming_question,
+    AIGradingResult,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -31,19 +37,35 @@ class QuestionBank(BaseModel):
 
 
 class QuestionCreate(BaseModel):
+    """创建题目请求模型"""
     bank_id: int
-    type: str
-    content: str
-    options: list[str]
-    correct_answer: str
-    analysis: Optional[str] = None
+    type: str  # single_choice, multi_choice, short_answer, code
+    description: str  # 题目题干
+    options: Optional[list[str]] = None  # 选择题选项（仅single_choice和multi_choice需要）
+    answer: str  # 参考答案
+    analysis: Optional[str] = None  # 解析/AI反馈/评语
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "bank_id": 1,
+                "type": "single_choice",
+                "description": "Python中哪个关键字用于定义函数？",
+                "options": ["func", "def", "function", "define"],
+                "answer": "B",
+                "analysis": "def是Python中定义函数的关键字"
+            }
+        }
 
 
 class QuestionUpdate(BaseModel):
+    """更新题目请求模型"""
     description: str
     bank_id: int
-    type: str
-    answer: dict
+    type: str  # single_choice, multi_choice, short_answer, code
+    options: Optional[list[str]] = None  # 选择题选项
+    answer: str  # 参考答案
+    analysis: Optional[str] = None  # 解析/AI反馈/评语
 
 
 class ExamCreate(BaseModel):
@@ -200,32 +222,53 @@ async def create_question(
     request: QuestionCreate,
     session: AsyncSession = Depends(get_session)
 ):
-    """教师创建题目"""
+    """
+    教师创建题目
+
+    支持4种题型：
+    - single_choice: 单选题（需要options和answer）
+    - multi_choice: 多选题（需要options和answer，答案用逗号分隔如"A,B,C"）
+    - short_answer: 主观简答题（需要answer和可选analysis）
+    - code: 主观编程题（需要answer和可选analysis）
+    """
+    # 验证题型
+    valid_types = ["single_choice", "multi_choice", "short_answer", "code"]
+    if request.type not in valid_types:
+        raise HTTPException(
+            status_code=400,
+            detail=f"无效的题型: {request.type}，支持的题型: {', '.join(valid_types)}"
+        )
+
+    # 验证选择题必须有选项
+    if request.type in ["single_choice", "multi_choice"]:
+        if not request.options or len(request.options) != 4:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{request.type}题型必须提供4个选项"
+            )
+
     # 生成唯一的题目编号
     pid = f"Q_{uuid.uuid4().hex[:12].upper()}"
 
-    # 将选项和答案序列化为JSON
-    answer_data = {
-        "options": request.options,
-        "correct_answer": request.correct_answer,
-        "analysis": request.analysis
-    }
-    answer_json = json.dumps(answer_data, ensure_ascii=False)
+    # 将options序列化为JSON（如果是选择题）
+    options_json = json.dumps(request.options, ensure_ascii=False) if request.options else None
 
     # 插入题目
     insert_sql = """
-        INSERT INTO question (pid, description, answer, type, bank_id)
-        VALUES (:pid, :description, :answer, :type, :bank_id)
-        RETURNING id, pid, description, answer, type, bank_id
+        INSERT INTO question (pid, description, answer, type, options, analysis, bank_id)
+        VALUES (:pid, :description, :answer, :type, :options, :analysis, :bank_id)
+        RETURNING id, pid, description, answer, type, options, analysis, bank_id
     """
 
     result = await session.execute(
         text(insert_sql),
         {
             "pid": pid,
-            "description": request.content,
-            "answer": answer_json,
+            "description": request.description,
+            "answer": request.answer,
             "type": request.type,
+            "options": options_json,
+            "analysis": request.analysis,
             "bank_id": request.bank_id
         }
     )
@@ -234,11 +277,12 @@ async def create_question(
 
     return {
         "id": created_question.id,
+        "pid": created_question.pid,
         "bank_id": created_question.bank_id,
         "type": created_question.type,
-        "content": created_question.description,
+        "description": created_question.description,
         "options": request.options,
-        "correct_answer": request.correct_answer,
+        "answer": request.answer,
         "analysis": request.analysis
     }
 
@@ -248,8 +292,9 @@ async def list_questions(
     bankId: int,
     session: AsyncSession = Depends(get_session)
 ):
+    """获取题库中的所有题目"""
     query_sql = """
-        SELECT id, pid, description, answer, type, bank_id
+        SELECT id, pid, description, answer, type, options, analysis, bank_id
         FROM question
         WHERE bank_id = :bank_id
         ORDER BY id ASC
@@ -259,17 +304,18 @@ async def list_questions(
 
     questions = []
     for row in rows:
-        # 解析 answer JSON 字段
-        answer_data = json.loads(row.answer) if row.answer else {}
+        # 解析options JSON字段（如果是选择题）
+        options = json.loads(row.options) if row.options else []
 
         questions.append({
             "id": row.id,
+            "pid": row.pid,
             "bank_id": row.bank_id,
             "type": row.type,
-            "content": row.description,
-            "options": answer_data.get("options", []),
-            "correct_answer": answer_data.get("correct_answer", ""),
-            "analysis": answer_data.get("analysis", "")
+            "description": row.description,
+            "options": options,
+            "answer": row.answer,
+            "analysis": row.analysis
         })
 
     return questions
@@ -278,33 +324,46 @@ async def list_questions(
 @router.put("/questions/{questionId}")
 async def update_question(
     questionId: int,
-    request: QuestionCreate,
+    request: QuestionUpdate,
     session: AsyncSession = Depends(get_session)
 ):
     """更新题目信息"""
-    # 将选项和答案序列化为JSON
-    answer_data = {
-        "options": request.options,
-        "correct_answer": request.correct_answer,
-        "analysis": request.analysis
-    }
-    answer_json = json.dumps(answer_data, ensure_ascii=False)
+    # 验证题型
+    valid_types = ["single_choice", "multi_choice", "short_answer", "code"]
+    if request.type not in valid_types:
+        raise HTTPException(
+            status_code=400,
+            detail=f"无效的题型: {request.type}，支持的题型: {', '.join(valid_types)}"
+        )
+
+    # 验证选择题必须有选项
+    if request.type in ["single_choice", "multi_choice"]:
+        if not request.options or len(request.options) != 4:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{request.type}题型必须提供4个选项"
+            )
+
+    # 将options序列化为JSON
+    options_json = json.dumps(request.options, ensure_ascii=False) if request.options else None
 
     # 更新题目
     update_sql = """
         UPDATE question
-        SET description = :description, answer = :answer, type = :type, bank_id = :bank_id
+        SET description = :description, answer = :answer, type = :type, options = :options, analysis = :analysis, bank_id = :bank_id
         WHERE id = :question_id
-        RETURNING id, pid, description, answer, type, bank_id
+        RETURNING id, pid, description, answer, type, options, analysis, bank_id
     """
 
     result = await session.execute(
         text(update_sql),
         {
             "question_id": questionId,
-            "description": request.content,
-            "answer": answer_json,
+            "description": request.description,
+            "answer": request.answer,
             "type": request.type,
+            "options": options_json,
+            "analysis": request.analysis,
             "bank_id": request.bank_id
         }
     )
@@ -316,11 +375,12 @@ async def update_question(
 
     return {
         "id": updated_question.id,
+        "pid": updated_question.pid,
         "bank_id": updated_question.bank_id,
         "type": updated_question.type,
-        "content": updated_question.description,
+        "description": updated_question.description,
         "options": request.options,
-        "correct_answer": request.correct_answer,
+        "answer": request.answer,
         "analysis": request.analysis
     }
 
@@ -736,7 +796,7 @@ async def get_exam_detail(
     # 查询考试关联的题目
     questions_sql = """
         SELECT
-            q.id, q.pid, q.description, q.answer, q.type, q.bank_id, ep.point
+            q.id, q.pid, q.description, q.answer, q.type, q.options, q.analysis, q.bank_id, ep.point
         FROM exam_paper ep
         JOIN question q ON ep.question_id = q.id
         WHERE ep.exam_id = :exam_id
@@ -749,16 +809,17 @@ async def get_exam_detail(
     # 构建题目列表
     questions = []
     for row in question_rows:
-        # 解析 answer JSON 字段
-        answer_data = json.loads(row.answer) if row.answer else {}
+        # 解析 options JSON 字段
+        options = json.loads(row.options) if row.options else []
         questions.append({
             "id": row.id,
+            "description": row.description,
             "content": row.description,
-            "correct_answer": answer_data.get("correct_answer", ""),
+            "answer": row.answer,
             "type": row.type,
             "points": row.point,
-            "options": answer_data.get("options", []),
-            "analysis": answer_data.get("analysis", "")
+            "options": options,
+            "analysis": row.analysis or ""
         })
 
     # 构建返回数据
@@ -1004,12 +1065,14 @@ async def publish_exam(
     - published -> ongoing: 到达开始时间
     - ongoing -> finished: 到达结束时间
 
+    同时为班级中所有学生创建student_paper记录，默认状态为answering。
+
     Args:
         exam_id: 考试ID (exam.id)
     """
     # 检查考试是否存在
     check_sql = """
-        SELECT id, exam_id, exam_name, status, start_time, end_time
+        SELECT id, exam_id, exam_name, status, start_time, end_time, class_name
         FROM exam
         WHERE id = :exam_id
     """
@@ -1049,10 +1112,15 @@ async def publish_exam(
     """
 
     result = await session.execute(text(publish_sql), {"exam_id": exam_id})
-    await session.commit()
     published_exam = result.fetchone()
 
-    logger.info(f"考试 [{published_exam.exam_name}] (ID: {published_exam.id}) 已发布")
+    # 为班级中所有学生创建student_paper记录
+    exam_query = ExamQuery(session)
+    await exam_query.create_student_papers(published_exam.id, published_exam.class_name)
+
+    await session.commit()
+
+    logger.info(f"考试 [{published_exam.exam_name}] (ID: {published_exam.id}) 已发布，已为班级 {published_exam.class_name} 创建学生答卷记录")
 
     return {
         "id": published_exam.id,
@@ -1359,4 +1427,354 @@ async def get_analytics(
         "score_trend": score_trend,
         "question_accuracy": question_accuracy,
         "class_participation": class_participation
+    }
+
+
+# ==================== 阅卷相关 ====================
+
+class GradingScoreRequest(BaseModel):
+    """阅卷评分请求"""
+    student_id: int
+    scores: List[Dict[str, float]]  # [{"question_id": int, "score": float}, ...]
+
+
+class AIGradingRequest(BaseModel):
+    """AI阅卷请求"""
+    question_id: int
+    question_type: str  # "description" 或 "programming"
+    question: str
+    student_answer: str
+    reference_answer: str
+    scoring_points: Optional[List[str]] = None
+    test_cases: Optional[List[Dict[str, Any]]] = None
+
+
+@router.get("/exams/{exam_id}/grading")
+async def get_grading_list(
+    exam_id: int,
+    status: Optional[str] = None,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    获取待阅卷的学生答卷列表
+
+    Args:
+        exam_id: 考试ID (exam.id)
+        status: 答卷状态筛选 (可选: answering, waiting, judged, graded)
+
+    返回：
+        - paper_id: 答卷ID
+        - exam_id: 考试ID
+        - student_id: 学生ID
+        - status: 答卷状态
+        - sid: 学号
+        - student_name: 学生姓名
+        - class_name: 班级名称
+    """
+    # 检查考试是否存在
+    check_sql = "SELECT id, exam_id, exam_name, class_name FROM exam WHERE id = :exam_id"
+    result = await session.execute(text(check_sql), {"exam_id": exam_id})
+    exam = result.fetchone()
+
+    if not exam:
+        raise HTTPException(status_code=404, detail="考试不存在")
+
+    exam_query = ExamQuery(session)
+    papers = await exam_query.get_student_papers_for_grading(exam_id, status=status)
+
+    return {
+        "exam_id": exam.exam_id,
+        "exam_name": exam.exam_name,
+        "class_name": exam.class_name,
+        "papers": papers
+    }
+
+
+@router.get("/exams/{exam_id}/grading/{student_id}")
+async def get_student_paper(
+    exam_id: int,
+    student_id: int,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    获取学生答卷详情（含题目和答案）
+
+    Args:
+        exam_id: 考试ID (exam.id)
+        student_id: 学生ID
+
+    返回：
+        - paper_id: 答卷ID
+        - exam_id: 考试ID
+        - student_id: 学生ID
+        - status: 答卷状态
+        - sid: 学号
+        - student_name: 学生姓名
+        - class_name: 班级名称
+        - exam_name: 考试名称
+        - subject: 科目
+        - total_points: 总分
+        - answers: 答题记录列表
+            - record_id: 记录ID
+            - question_id: 题目ID
+            - student_answer: 学生答案
+            - score: 得分
+            - submitted_at: 提交时间
+            - question_description: 题目描述
+            - question_type: 题目类型
+            - max_point: 题目满分
+            - correct_answer: 正确答案
+    """
+    exam_query = ExamQuery(session)
+    paper_detail = await exam_query.get_student_paper_detail(exam_id, student_id)
+
+    if not paper_detail:
+        raise HTTPException(status_code=404, detail="学生答卷不存在")
+
+    return paper_detail
+
+
+@router.put("/exams/{exam_id}/grading")
+async def submit_grading_scores(
+    exam_id: int,
+    request: GradingScoreRequest,
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    提交阅卷评分
+
+    业务逻辑：
+    1. 更新学生主观题得分到 exam_record 表
+    2. 更新 student_paper 状态为 judged（阅卷完毕）
+    3. 重新计算总分并更新到 exam_score_summary 表
+
+    注意：
+    - 只有 waiting 状态的答卷允许评分
+    - 客观题（选择题等）通常由系统自动评分，教师可以调整
+
+    Args:
+        exam_id: 考试ID (exam.id)
+        request: {
+            "student_id": int,
+            "scores": [{"question_id": int, "score": float}, ...]
+        }
+    """
+    exam_query = ExamQuery(session)
+
+    # 检查答卷状态
+    paper_status = await exam_query.get_student_paper_status(exam_id, request.student_id)
+
+    if not paper_status:
+        raise HTTPException(status_code=404, detail="学生答卷不存在")
+
+    if paper_status != "waiting":
+        raise HTTPException(
+            status_code=400,
+            detail=f"只有等待阅卷状态的答卷允许评分，当前状态: {paper_status}"
+        )
+
+    # 获取考试的 exam_id (字符串)
+    exam_info_sql = "SELECT exam_id FROM exam WHERE id = :id"
+    result = await session.execute(text(exam_info_sql), {"id": exam_id})
+    exam_info = result.fetchone()
+
+    if not exam_info:
+        raise HTTPException(status_code=404, detail="考试不存在")
+
+    exam_id_str = exam_info.exam_id
+
+    # 批量更新题目得分
+    await exam_query.batch_update_scores(
+        exam_id=exam_id_str,
+        student_id=request.student_id,
+        scores=request.scores
+    )
+
+    # 重新计算总分
+    recalculate_sql = """
+        SELECT COALESCE(SUM(score), 0) as total_score
+        FROM exam_record
+        WHERE exam_id = :exam_id AND student_id = :student_id
+    """
+    result = await session.execute(
+        text(recalculate_sql),
+        {"exam_id": exam_id_str, "student_id": request.student_id}
+    )
+    new_total_score = result.scalar() or 0.0
+
+    # 更新成绩汇总
+    await exam_query.update_score_summary(
+        exam_id=exam_id_str,
+        student_id=request.student_id,
+        total_score=float(new_total_score),
+        rank=None,  # 排名暂不更新
+        exam_name=None,
+        feedback_url=None
+    )
+
+    # 更新答卷状态为 judged（阅卷完毕）
+    await exam_query.update_student_paper_status(exam_id, request.student_id, "judged")
+
+    logger.info(f"教师完成学生ID [{request.student_id}] 在考试 [{exam_id}] 的阅卷，新总分: {new_total_score}")
+
+    return {
+        "message": "阅卷完成",
+        "student_id": request.student_id,
+        "total_score": float(new_total_score),
+        "status": "judged"
+    }
+
+
+# ==================== AI阅卷相关 ====================
+
+@router.post("/ai-grade")
+async def ai_grade_question(request: AIGradingRequest):
+    """
+    使用AI对主观题进行评分
+
+    支持两种题型：
+    - description: 主观解答题（基于语义相似度和内容完整性评分）
+    - programming: 主观编程题（基于代码执行和静态分析评分）
+
+    Args:
+        request: {
+            "question_id": int,
+            "question_type": str,  # "description" 或 "programming"
+            "question": str,  # 题目内容
+            "student_answer": str,  # 学生答案
+            "reference_answer": str,  # 参考答案
+            "scoring_points": List[str],  # 评分要点（可选）
+            "test_cases": List[Dict],  # 测试用例（编程题，可选）
+        }
+
+    Returns:
+        {
+            "success": bool,
+            "point": float,  # 0-100分
+            "review": str,  # AI评语
+            "details": Dict,  # 各维度详细得分
+            "error_message": str  # 错误信息（如果有）
+        }
+    """
+    try:
+        # 根据题型调用不同的评分函数
+        if request.question_type == "description":
+            result = grade_description_question(
+                question=request.question,
+                answer=request.student_answer,
+                reference_answer=request.reference_answer,
+                scoring_points=request.scoring_points,
+            )
+        elif request.question_type == "programming":
+            result = grade_programming_question(
+                question=request.question,
+                answer=request.student_answer,
+                reference_answer=request.reference_answer,
+                test_cases=request.test_cases,
+                scoring_points=request.scoring_points,
+            )
+        else:
+            return {
+                "success": False,
+                "point": 0.0,
+                "review": "",
+                "details": {},
+                "error_message": f"不支持的题型: {request.question_type}"
+            }
+
+        logger.info(
+            f"AI评分完成 - 题目ID: {request.question_id}, "
+            f"题型: {request.question_type}, 得分: {result.point}"
+        )
+
+        return result.to_dict()
+
+    except Exception as e:
+        logger.error(f"AI评分失败: {str(e)}", exc_info=True)
+        return {
+            "success": False,
+            "point": 0.0,
+            "review": "",
+            "details": {},
+            "error_message": f"AI评分服务异常: {str(e)}"
+        }
+
+
+@router.post("/ai-grade/batch")
+async def ai_grade_questions_batch(requests: List[AIGradingRequest]):
+    """
+    批量使用AI对主观题进行评分
+
+    Args:
+        requests: AI阅卷请求列表
+
+    Returns:
+        {
+            "results": List[Dict],  # 评分结果列表
+            "total_count": int,  # 总数
+            "success_count": int,  # 成功数
+            "failed_count": int,  # 失败数
+        }
+    """
+    results = []
+    success_count = 0
+    failed_count = 0
+
+    for req in requests:
+        try:
+            # 根据题型调用不同的评分函数
+            if req.question_type == "description":
+                result = grade_description_question(
+                    question=req.question,
+                    answer=req.student_answer,
+                    reference_answer=req.reference_answer,
+                    scoring_points=req.scoring_points,
+                )
+            elif req.question_type == "programming":
+                result = grade_programming_question(
+                    question=req.question,
+                    answer=req.student_answer,
+                    reference_answer=req.reference_answer,
+                    test_cases=req.test_cases,
+                    scoring_points=req.scoring_points,
+                )
+            else:
+                result = AIGradingResult(
+                    success=False,
+                    point=0.0,
+                    review="",
+                    error_message=f"不支持的题型: {req.question_type}"
+                )
+
+            result_dict = result.to_dict()
+            result_dict["question_id"] = req.question_id
+            results.append(result_dict)
+
+            if result.success:
+                success_count += 1
+            else:
+                failed_count += 1
+
+        except Exception as e:
+            logger.error(f"AI评分失败 (题目ID: {req.question_id}): {str(e)}", exc_info=True)
+            results.append({
+                "question_id": req.question_id,
+                "success": False,
+                "point": 0.0,
+                "review": "",
+                "details": {},
+                "error_message": f"AI评分服务异常: {str(e)}"
+            })
+            failed_count += 1
+
+    logger.info(
+        f"AI批量评分完成 - 总数: {len(requests)}, "
+        f"成功: {success_count}, 失败: {failed_count}"
+    )
+
+    return {
+        "results": results,
+        "total_count": len(requests),
+        "success_count": success_count,
+        "failed_count": failed_count
     }

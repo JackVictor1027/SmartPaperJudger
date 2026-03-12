@@ -29,22 +29,22 @@ export interface UserInfo {
 
 // 题目类型
 export enum QuestionType {
-  SINGLE_CHOICE = 'single_choice',
-  MULTIPLE_CHOICE = 'multiple_choice',
-  FILL_BLANK = 'fill_blank',
-  SHORT_ANSWER = 'short_answer',
-  ESSAY = 'essay'
+  SINGLE_CHOICE = 'single_choice',  // 单选题
+  MULTI_CHOICE = 'multi_choice',    // 多选题
+  SHORT_ANSWER = 'short_answer',    // 主观简答题
+  CODE = 'code'                     // 主观编程题
 }
 
 // 题目
 export interface Question {
   id: number
+  pid?: string
   type: QuestionType
-  content: string
-  options?: string[]
-  correct_answer: string
-  points: number
-  analysis?: string
+  description: string  // 题目题干
+  options?: string[]  // 选择题选项（仅single_choice和multi_choice）
+  answer: string  // 参考答案
+  analysis?: string  // 解析/AI反馈/评语
+  points?: number
 }
 
 // 考试选项类型
@@ -82,6 +82,7 @@ export interface Exam {
   total_points: number,
   creator_id: number,
   status: ExamStatus
+  submitted?: boolean  // 学生是否已提交该考试
 }
 
 // 考卷
@@ -121,7 +122,8 @@ export interface ExamRecordWithDetails {
   student_id: number
   submitted_at: string
   score?: number
-  status: ExamStatus
+  status: ExamStatus  // 考试状态: draft, published, ongoing, finished
+  paper_status?: StudentPaperStatus  // 答卷状态: answering, waiting, judged, graded
 }
 
 // 作弊记录
@@ -218,12 +220,13 @@ export interface QuestionBankImportRequest {
 // 题目表单（用于创建/编辑题目，不需要id）
 export interface QuestionForm {
   id?: number  // 编辑时存在，创建时为空
-  bank_id:number
+  pid?: string
+  bank_id: number
   type: QuestionType
-  content: string
-  options: string[]  // 单选/多选题的选项
-  correct_answer: string  // 单选为选项索引(0-3)，多选为索引数组(0,1,2)
-  analysis?: string
+  description: string  // 题目题干
+  options?: string[]  // 选择题选项（仅single_choice和multi_choice需要）
+  answer: string  // 参考答案
+  analysis?: string  // 解析/AI反馈/评语
 }
 
 // 学生成绩
@@ -323,4 +326,66 @@ export interface ExamDetail extends Exam {
 export interface AddQuestionToExamRequest {
   exam_id: number
   question_ids: number[]
+}
+
+// 学生答卷状态
+export enum StudentPaperStatus {
+  ANSWERING = 'answering',  // 学生答卷中
+  WAITING = 'waiting',        // 等待老师阅卷
+  JUDGED = 'judged',          // 阅卷完毕
+  GRADED = 'graded'           // 成绩及排名计算完毕
+}
+
+// 学生答卷
+export interface StudentPaper {
+  paper_id: number
+  exam_id: number
+  student_id: number
+  status: StudentPaperStatus
+  sid: string
+  student_name: string
+  class_name: string
+}
+
+// 学生答卷详情
+export interface StudentPaperDetail extends StudentPaper {
+  exam_name: string
+  subject: string
+  total_points: number
+  answers: AnswerRecord[]
+}
+
+// 答题记录
+export interface AnswerRecord {
+  record_id: number
+  question_id: number
+  student_answer: string
+  score: number
+  submitted_at: string
+  question_description: string
+  question_type: QuestionType
+  question_options?: string[]  // 题目选项（选择题）
+  question_analysis?: string  // 题目解析
+  max_point: number
+  correct_answer: string
+}
+
+// 阅卷评分请求
+export interface GradingScoreRequest {
+  student_id: number
+  scores: QuestionScore[]
+}
+
+// 题目评分
+export interface QuestionScore {
+  question_id: number
+  score: number
+}
+
+// 阅卷响应
+export interface GradingResponse {
+  message: string
+  student_id: number
+  total_score: number
+  status: StudentPaperStatus
 }

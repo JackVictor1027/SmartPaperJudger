@@ -51,6 +51,16 @@ const getExamStatus = (exam: Exam) => {
   const start = exam.start_time ? new Date(exam.start_time) : null
   const end = exam.end_time ? new Date(exam.end_time) : null
 
+  // 已提交
+  if (exam.submitted) {
+    return {
+      text: '已提交',
+      color: '#67C23A',
+      canViewDetail: true,
+      canStartExam: false
+    }
+  }
+
   // 考试开始前
   if (start && now < start) {
     return {

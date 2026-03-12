@@ -675,10 +675,21 @@ onMounted(() => {
                 v-for="(option, optIndex) in question.options"
                 :key="optIndex"
                 class="option-item"
+                :class="{
+                  'correct-option': (question.type === 'single_choice' || question.type === 'multi_choice')
+                                    && question.answer?.split(/[,，]/).map(a => a.trim()).includes(String.fromCharCode(65 + optIndex))
+                }"
               >
                 <span class="option-label">{{ String.fromCharCode(65 + optIndex) }}.</span>
                 <span class="option-text">{{ option }}</span>
               </div>
+            </div>
+            <!-- 显示答案 -->
+            <div v-if="question.answer" class="question-answer">
+              <span class="answer-label">
+                {{ (question.type === 'single_choice' || question.type === 'multi_choice') ? '正确答案：' : '参考答案：' }}
+              </span>
+              <span class="answer-text">{{ question.answer }}</span>
             </div>
             <div v-if="question.analysis" class="question-analysis">
               <span class="analysis-label">解析：</span>
@@ -762,15 +773,21 @@ onMounted(() => {
                         v-for="(opt, idx) in question.options"
                         :key="idx"
                         class="preview-option"
+                        :class="{
+                          'correct-option': (question.type === 'single_choice' || question.type === 'multi_choice')
+                                            && question.answer?.split(/[,，]/).map(a => a.trim()).includes(String.fromCharCode(65 + idx))
+                        }"
                         :title="opt"
                       >
                         <span class="option-label">{{ String.fromCharCode(65 + idx) }}.</span>
                         <span class="option-text">{{ truncateText(opt, 20) }}</span>
                       </div>
                     </div>
-                    <!-- 主观题显示参考答案摘要 -->
-                    <div v-if="(question.type === 'short_answer' || question.type === 'code') && question.answer" class="question-preview-answer">
-                      <span class="answer-label">参考答案：</span>
+                    <!-- 所有题型都显示参考答案摘要 -->
+                    <div v-if="question.answer" class="question-preview-answer">
+                      <span class="answer-label">
+                        {{ (question.type === 'single_choice' || question.type === 'multi_choice') ? '正确答案：' : '参考答案：' }}
+                      </span>
                       <span class="answer-text" :title="question.answer">{{ truncateText(question.answer, 50) }}</span>
                     </div>
                   </div>
@@ -1045,6 +1062,35 @@ onMounted(() => {
   color: #606266;
 }
 
+/* 正确答案高亮样式 */
+.option-item.correct-option {
+  background-color: #ffebee;
+  border-color: #ef9a9a;
+}
+
+.option-item.correct-option .option-label {
+  color: #c62828;
+}
+
+/* 答案显示样式 */
+.question-answer {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background-color: #f0f9ff;
+  border-radius: 6px;
+  font-size: 13px;
+  border-left: 3px solid #409eff;
+}
+
+.question-answer .answer-label {
+  font-weight: 600;
+  color: #409eff;
+}
+
+.question-answer .answer-text {
+  color: #606266;
+}
+
 /* 添加题目对话框样式 */
 .add-question-section {
   margin-bottom: 24px;
@@ -1149,7 +1195,7 @@ onMounted(() => {
   display: flex;
   align-items: flex-start;
   gap: 30px;
-  padding: 60px;
+  padding: 90px;
 }
 
 .question-checkbox {
@@ -1169,11 +1215,11 @@ onMounted(() => {
 }
 
 .question-point-input :deep(.el-input-number) {
-  width: 60px;
+  width: 70px;
 }
 
 .question-point-input :deep(.el-input__inner) {
-  padding: 0 4px;
+  padding: 4px;
   text-align: center;
 }
 
@@ -1251,6 +1297,15 @@ onMounted(() => {
 .preview-option:hover {
   border-color: #409eff;
   background-color: #f0f9ff;
+}
+
+.preview-option.correct-option {
+  background-color: #ffebee;
+  border-color: #ef9a9a;
+}
+
+.preview-option.correct-option .option-label {
+  color: #c62828;
 }
 
 .preview-option .option-label {

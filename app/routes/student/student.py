@@ -9,6 +9,7 @@ import logging
 
 from database import get_session
 from database.queries import StudentQuery, ExamQuery
+from app.services.ai_grader import grade_description_question, grade_programming_question
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/student", tags=["student"])
@@ -113,6 +114,7 @@ async def get_exams(
     1. 根据学生班级筛选考试
     2. 只返回 published、ongoing、finished 状态的考试
     3. 按开始时间排序（最近的在前）
+    4. 为每个考试添加 submitted 字段，表示当前学生是否已提交
     """
     student_query = StudentQuery(session)
     class_name = await student_query.get_class_name(current_student["id"])
@@ -137,6 +139,9 @@ async def get_exams(
 
     exams = []
     for row in rows:
+        # 检查当前学生是否已提交该考试
+        submitted = await student_query.has_submitted_exam(row.exam_id, current_student["id"])
+
         exams.append({
             "id": row.id,
             "exam_id": row.exam_id,
@@ -150,7 +155,8 @@ async def get_exams(
             "limit_time": row.limit_time,
             "total_points": row.total_points,
             "status": row.status,
-            "creator_id": row.creator_id
+            "creator_id": row.creator_id,
+            "submitted": submitted
         })
 
     return exams
@@ -195,6 +201,9 @@ async def get_exam_detail(
     if not exam_row:
         raise HTTPException(status_code=404, detail="考试不存在或无权访问")
 
+    # 检查当前学生是否已提交该考试
+    submitted = await student_query.has_submitted_exam(exam_row.exam_id, current_student["id"])
+
     # 构建基本信息响应
     response = {
         "id": exam_row.id,
@@ -209,7 +218,8 @@ async def get_exam_detail(
         "limit_time": exam_row.limit_time,
         "total_points": exam_row.total_points,
         "status": exam_row.status,
-        "creator_id": exam_row.creator_id
+        "creator_id": exam_row.creator_id,
+        "submitted": submitted
     }
 
     # 判断当前时间是否在考试进行时间内
@@ -222,7 +232,7 @@ async def get_exam_detail(
         # 查询考试关联的题目
         questions_sql = """
             SELECT
-                q.id, q.pid, q.description, q.answer, q.type, q.bank_id, ep.point
+                q.id, q.pid, q.description, q.answer, q.type, q.options, q.analysis, q.bank_id, ep.point
             FROM exam_paper ep
             JOIN question q ON ep.question_id = q.id
             WHERE ep.exam_id = :exam_id
@@ -235,15 +245,18 @@ async def get_exam_detail(
         # 构建题目列表
         questions = []
         for row in question_rows:
-            # 解析 answer JSON 字段
-            answer_data = json.loads(row.answer) if row.answer else {}
+            # 解析 options JSON 字段（如果是选择题）
+            options = json.loads(row.options) if row.options else []
             questions.append({
                 "id": row.id,
                 "pid": row.pid,
                 "content": row.description,
+                "description": row.description,
                 "type": row.type,
                 "points": row.point,
-                "options": answer_data.get("options", []),
+                "options": options,
+                "answer": row.answer,
+                "analysis": row.analysis,
                 "bank_id": row.bank_id
             })
 
@@ -257,13 +270,15 @@ async def get_exam_questions_with_answers(session: AsyncSession, exam_id: int) -
     """
     获取考试的所有题目、分值和正确答案
 
-    返回格式: {question_id: {"point": int, "correct_answer": str, "type": str}}
+    返回格式: {question_id: {"point": int, "answer": str, "type": str, "options": list, "analysis": str}}
     """
     sql = """
         SELECT
             q.id as question_id,
             q.answer,
             q.type,
+            q.options,
+            q.analysis,
             ep.point
         FROM exam_paper ep
         JOIN question q ON ep.question_id = q.id
@@ -275,19 +290,21 @@ async def get_exam_questions_with_answers(session: AsyncSession, exam_id: int) -
 
     questions = {}
     for row in rows:
-        # 解析 question.answer JSON 字段获取 correct_answer
-        answer_data = json.loads(row.answer) if row.answer else {}
+        # 解析options JSON字段（如果是选择题）
+        options = json.loads(row.options) if row.options else []
         questions[row.question_id] = {
             "point": row.point,
-            "correct_answer": answer_data.get("correct_answer", ""),
-            "type": row.type
+            "answer": row.answer,
+            "type": row.type,
+            "options": options,
+            "analysis": row.analysis
         }
     return questions
 
 
 def compare_answer(student_answer: str, correct_answer: str, question_type: str) -> bool:
     """
-    比较学生答案与正确答案
+    比较学生答案与正确答案（用于客观题自动判分）
 
     Args:
         student_answer: 学生的答案
@@ -309,9 +326,12 @@ def compare_answer(student_answer: str, correct_answer: str, question_type: str)
         student_set = set(sorted(student_answer.replace(" ", "").split(",")))
         correct_set = set(sorted(correct_answer.replace(" ", "").split(",")))
         return student_set == correct_set
-    else:
-        # 单选题、简答题、代码题：直接比较
+    elif question_type == "single_choice":
+        # 单选题：直接比较
         return student_answer == correct_answer
+    else:
+        # 简答题、代码题：需要AI阅卷，不自动判分
+        return False
 
 
 async def calculate_and_save_scores(
@@ -325,13 +345,19 @@ async def calculate_and_save_scores(
     """
     计算每题得分并保存到 exam_record 表
 
+    支持4种题型：
+    - single_choice: 单选题，自动判分
+    - multi_choice: 多选题，自动判分
+    - short_answer: 主观简答题，AI阅卷
+    - code: 主观编程题，AI阅卷
+
     Args:
         session: 数据库会话
         exam_query: ExamQuery 实例
         exam_id: 考试ID (exam.exam_id, 字符串)
         student_id: 学生ID
         student_answers: 学生提交的答案 [{"question_id": int, "answer": str}, ...]
-        questions_data: 题目数据 {question_id: {"point": int, "correct_answer": str, "type": str}}
+        questions_data: 题目数据 {question_id: {"point": int, "answer": str, "type": str, "options": list, "analysis": str}}
 
     Returns:
         float: 总分
@@ -344,13 +370,71 @@ async def calculate_and_save_scores(
     # 遍历所有题目，计算得分
     for question_id, q_data in questions_data.items():
         student_answer = student_answer_dict.get(question_id, "")
-        correct_answer = q_data["correct_answer"]
+        correct_answer = q_data["answer"]  # 参考答案
         point = q_data["point"]
         question_type = q_data["type"]
 
-        # 比较答案，确定得分
-        if compare_answer(student_answer, correct_answer, question_type):
-            score = float(point)
+        # 根据题型计算得分
+        if question_type in ["single_choice", "multi_choice"]:
+            # 客观题：自动判分
+            if compare_answer(student_answer, correct_answer, question_type):
+                score = float(point)
+            else:
+                score = 0.0
+        elif question_type == "short_answer":
+            # 主观简答题：AI阅卷
+            if student_answer.strip():  # 学生有作答才调用AI
+                # 获取题目描述
+                question_sql = "SELECT description FROM question WHERE id = :question_id"
+                q_result = await session.execute(text(question_sql), {"question_id": question_id})
+                question_row = q_result.fetchone()
+                question_desc = question_row.description if question_row else ""
+
+                # 调用AI阅卷
+                ai_result = grade_description_question(
+                    question=question_desc,
+                    answer=student_answer,
+                    reference_answer=correct_answer
+                )
+                if ai_result.success:
+                    # AI阅卷成功，按比例计算得分（AI返回的point是0-100的百分制分数）
+                    score = (ai_result.point / 100.0) * float(point)
+                    # 确保分数在合法范围内
+                    score = max(0.0, min(score, float(point)))
+                    # 将AI评语保存到analysis字段
+                    if ai_result.review:
+                        # 可以在这里保存AI评语到某个地方（如exam_record的扩展字段）
+                        pass
+                else:
+                    # AI阅卷失败，默认给0分
+                    score = 0.0
+            else:
+                score = 0.0
+        elif question_type == "code":
+            # 主观编程题：AI阅卷
+            if student_answer.strip():  # 学生有作答才调用AI
+                # 获取题目描述
+                question_sql = "SELECT description FROM question WHERE id = :question_id"
+                q_result = await session.execute(text(question_sql), {"question_id": question_id})
+                question_row = q_result.fetchone()
+                question_desc = question_row.description if question_row else ""
+
+                # 调用AI阅卷
+                ai_result = grade_programming_question(
+                    question=question_desc,
+                    answer=student_answer,
+                    reference_answer=correct_answer
+                )
+                if ai_result.success:
+                    # AI阅卷成功，按比例计算得分（AI返回的point是0-100的百分制分数）
+                    score = (ai_result.point / 100.0) * float(point)
+                    # 确保分数在合法范围内
+                    score = max(0.0, min(score, float(point)))
+                else:
+                    # AI阅卷失败，默认给0分
+                    score = 0.0
+            else:
+                score = 0.0
         else:
             score = 0.0
 
@@ -492,7 +576,10 @@ async def submit_exam(
         exam_name=exam_row.exam_name
     )
 
-    logger.info(f"学生 [{current_student['name']}] 提交考试 [{exam_row.exam_name}]，得分: {total_score}")
+    # 更新学生答卷状态为waiting（等待阅卷）
+    await exam_query.update_student_paper_status(exam_id, student_id, "waiting")
+
+    logger.info(f"学生 [{current_student['name']}] 提交考试 [{exam_row.exam_name}]，得分: {total_score}，答卷状态已更新为waiting")
 
     return {
         "message": "提交成功",
@@ -536,3 +623,62 @@ async def get_exam_result(
     return {
         "message": "考试结果查询功能待实现"
     }
+
+
+@router.get("/records")
+async def get_exam_records(
+    current_student: dict = Depends(get_current_student),
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    获取学生的考试记录列表（包含成绩）
+
+    返回该学生已提交的考试记录，包括考试信息和成绩
+    """
+    student_id = current_student["id"]
+
+    # 查询学生的考试记录，关联考试信息
+    sql = """
+        SELECT
+            e.id as exam_id,
+            e.exam_id as exam_code,
+            e.exam_name as exam_title,
+            e.subject as exam_subject,
+            e.start_time as exam_start_time,
+            e.limit_time as exam_duration,
+            e.total_points as exam_total_points,
+            e.status as exam_status,
+            ess.total_score,
+            ess.rank_in_class,
+            er.submitted_at
+        FROM exam_score_summary ess
+        JOIN exam e ON ess.exam_id = e.exam_id
+        LEFT JOIN (
+            SELECT exam_id, student_id, MIN(submitted_at) as submitted_at
+            FROM exam_record
+            GROUP BY exam_id, student_id
+        ) er ON ess.exam_id = er.exam_id AND ess.student_id = er.student_id
+        WHERE ess.student_id = :student_id
+        ORDER BY e.start_time DESC
+    """
+
+    result = await session.execute(text(sql), {"student_id": student_id})
+    rows = result.fetchall()
+
+    records = []
+    for row in rows:
+        records.append({
+            "id": row.exam_id,  # 使用 exam.id 作为记录ID
+            "exam_id": row.exam_id,
+            "exam_title": row.exam_title,
+            "exam_subject": row.exam_subject,
+            "exam_start_time": row.exam_start_time.isoformat() if row.exam_start_time else None,
+            "exam_duration": row.exam_duration,
+            "exam_total_points": row.exam_total_points,
+            "student_id": student_id,
+            "submitted_at": row.submitted_at.isoformat() if row.submitted_at else None,
+            "score": float(row.total_score) if row.total_score is not None else None,
+            "status": row.exam_status
+        })
+
+    return records

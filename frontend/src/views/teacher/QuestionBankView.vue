@@ -60,13 +60,16 @@ const editingQuestionIndex = ref<number | null>(null)
 const questionDialogVisible = ref(false)
 const questionDialogTitle = ref('添加题目')
 
+// 多选题临时答案（用于checkbox-group绑定）
+const multiChoiceAnswer = ref<string[]>([])
+
 // 临时题目表单（用于添加/编辑题目）
 const tempQuestion = ref<QuestionForm>({
   bank_id: 0,
   type: QType.SINGLE_CHOICE,
-  content: '',
+  description: '',
   options: ['', '', '', ''],
-  correct_answer: '',
+  answer: '',
   analysis: ''
 })
 
@@ -131,14 +134,16 @@ const openEditDialog = async (bank: QuestionBank) => {
 const openAddQuestionDialog = () => {
   questionDialogTitle.value = '添加题目'
   editingQuestionIndex.value = null
+  // 重置多选题答案
+  multiChoiceAnswer.value = []
   // 创建新题库时 bank_id 为 0（临时值），编辑时使用 currentEditId
   const bankId = dialogMode.value === 'create' ? 0 : (currentEditId.value || 0)
   tempQuestion.value = {
     bank_id: bankId,
     type: QType.SINGLE_CHOICE,
-    content: '',
+    description: '',
     options: ['', '', '', ''],
-    correct_answer: '',
+    answer: '',
     analysis: ''
   }
   questionDialogVisible.value = true
@@ -148,37 +153,76 @@ const openAddQuestionDialog = () => {
 const openEditQuestionDialog = (index: number) => {
   questionDialogTitle.value = '编辑题目'
   editingQuestionIndex.value = index
-  tempQuestion.value = { ...questions.value[index] }
+  const question = questions.value[index]
+
+  // 处理多选题答案
+  if (question.type === QType.MULTI_CHOICE && question.answer) {
+    multiChoiceAnswer.value = question.answer.split(',')
+  } else {
+    multiChoiceAnswer.value = []
+  }
+
+  tempQuestion.value = { ...question }
   questionDialogVisible.value = true
 }
 
 // 提交题目表单
 const submitQuestionForm = () => {
-  // 手动验证
-  if (!tempQuestion.value.content || tempQuestion.value.content.trim().length < 2) {
-    ElMessage.error('请输入题目内容（至少2个字符）')
-    return
-  }
-  if (!tempQuestion.value.options || tempQuestion.value.options.length !== 4) {
-    ElMessage.error('请设置4个选项')
-    return
-  }
-  if (tempQuestion.value.options.some(v => !v || v.trim() === '')) {
-    ElMessage.error('选项内容不能为空')
-    return
-  }
-  if (!tempQuestion.value.correct_answer) {
-    ElMessage.error('请选择正确答案')
-    return
-  }
-  if (editingQuestionIndex.value === null) {
-    questions.value.push({ ...tempQuestion.value })
+  try {
+    console.log('submitQuestionForm called, tempQuestion:', tempQuestion.value)
+    // 手动验证
+    if (!tempQuestion.value.description || tempQuestion.value.description.trim().length < 2) {
+      ElMessage.error('请输入题目题干（至少2个字符）')
+      return
+    }
+
+    // 处理多选题答案：将checkbox-group的数组转换为逗号分隔的字符串
+    if (tempQuestion.value.type === QType.MULTI_CHOICE) {
+      if (multiChoiceAnswer.value.length === 0) {
+        ElMessage.error('请选择至少一个正确答案')
+        return
+      }
+      tempQuestion.value.answer = multiChoiceAnswer.value.sort().join(',')
+    }
+
+    // 根据题型进行不同的验证
+    if (tempQuestion.value.type === QType.SINGLE_CHOICE || tempQuestion.value.type === QType.MULTI_CHOICE) {
+      if (!tempQuestion.value.options || tempQuestion.value.options.length !== 4) {
+        ElMessage.error('选择题必须设置4个选项')
+        return
+      }
+      if (tempQuestion.value.options.some(v => !v || v.trim() === '')) {
+        ElMessage.error('选项内容不能为空')
+        return
+      }
+      if (!tempQuestion.value.answer) {
+        ElMessage.error('请设置参考答案')
+        return
+      }
+    } else {
+      // 主观题（简答题和编程题）
+      if (!tempQuestion.value.answer) {
+        ElMessage.error('请设置参考答案')
+        return
+      }
+    }
+
+    const questionToAdd = { ...tempQuestion.value }
+    console.log('Question to add:', JSON.parse(JSON.stringify(questionToAdd)))
+
+    if (editingQuestionIndex.value === null) {
+      questions.value.push(questionToAdd)
+      console.log('Questions array after push:', questions.value)
+      console.log('Total questions:', questions.value.length)
+    } else {
+      questions.value[editingQuestionIndex.value] = questionToAdd
+    }
+    questionDialogVisible.value = false
     ElMessage.success('添加成功')
-  } else {
-    questions.value[editingQuestionIndex.value] = { ...tempQuestion.value }
-    ElMessage.success('更新成功')
+  } catch (error) {
+    console.error('Error in submitQuestionForm:', error)
+    ElMessage.error('添加题目失败')
   }
-  questionDialogVisible.value = false
 }
 
 // 删除题目
@@ -204,43 +248,107 @@ const deleteQuestion = async (index: number) => {
 
 // 提交表单
 const submitForm = async () => {
-  if (!formRef.value) return
+  console.log('=== submitForm called ===')
+  console.log('formRef.value:', formRef.value)
+  console.log('questions.value.length:', questions.value.length)
+
+  if (!formRef.value) {
+    console.log('ERROR: formRef.value is null!')
+    return
+  }
+
   await formRef.value.validate(async (valid: boolean) => {
+    console.log('Form validation result:', valid)
     if (valid) {
       try {
         let bankId: number
 
         // 步骤1: 先提交题库信息（创建或更新）
         if (dialogMode.value === 'create') {
-          const bankResult = await teacherApi.createQuestionBank(form)
+          console.log('=== Creating question bank ===')
+          console.log('Form data:', form)
+          // 创建干净的请求对象，只包含后端需要的字段
+          const bankRequest: any = {
+            author_id: form.author_id,
+            name: form.name,
+            description: form.description
+          }
+          console.log('Bank request:', bankRequest)
+          const bankResult = await teacherApi.createQuestionBank(bankRequest)
+          console.log('Question bank created successfully:', bankResult)
           bankId = bankResult.id
+          console.log('Extracted bankId:', bankId)
           ElMessage.success('题库创建成功')
         } else {
+          console.log('=== Updating question bank ===')
           bankId = currentEditId.value!
-          await teacherApi.updateQuestionBank(bankId, form)
+          console.log('bankId for update:', bankId)
+          const bankRequest: any = {
+            author_id: form.author_id,
+            name: form.name,
+            description: form.description
+          }
+          await teacherApi.updateQuestionBank(bankId, bankRequest)
           ElMessage.success('题库更新成功')
         }
 
         // 步骤2: 提交所有题目
+        console.log('=== Saving questions ===')
+        console.log('Total questions to save:', questions.value.length)
+        console.log('Questions data:', JSON.parse(JSON.stringify(questions.value)))
+
         if (questions.value.length > 0) {
-          for (const question of questions.value) {
-            const questionData = { ...question, bank_id: bankId }
-            if (question.id) {
-              // 更新现有题目
-              await teacherApi.updateQuestion(question.id, questionData)
-            } else {
-              // 创建新题目
-              await teacherApi.createQuestion(questionData)
+          console.log('Starting to create questions...')
+          let successCount = 0
+          for (let i = 0; i < questions.value.length; i++) {
+            const question = questions.value[i]
+            console.log(`Processing question ${i + 1}/${questions.value.length}:`, question)
+
+            // 转换字段名称以匹配后端API
+            const questionData: any = {
+              bank_id: bankId,
+              type: question.type,
+              description: question.description,
+              answer: question.answer,
+              analysis: question.analysis
+            }
+            // 只有选择题才需要options
+            if (question.type === QType.SINGLE_CHOICE || question.type === QType.MULTI_CHOICE) {
+              questionData.options = question.options
+            }
+            console.log(`Sending POST request for question ${i + 1}:`, questionData)
+
+            try {
+              if (question.id) {
+                // 更新现有题目
+                console.log(`Updating existing question ${question.id}`)
+                await teacherApi.updateQuestion(question.id, questionData)
+              } else {
+                // 创建新题目
+                console.log(`Creating new question`)
+                const result = await teacherApi.createQuestion(questionData)
+                console.log(`Question ${i + 1} created successfully:`, result)
+                successCount++
+              }
+            } catch (err) {
+              console.error(`Failed to create question ${i + 1}:`, err)
             }
           }
+          console.log(`Successfully created ${successCount}/${questions.value.length} questions`)
           ElMessage.success(`成功保存 ${questions.value.length} 道题目`)
+        } else {
+          console.log('No questions to save')
         }
 
         dialogVisible.value = false
         fetchQuestionBanks()
+        console.log('=== submitForm completed ===')
       } catch (error) {
+        console.error('=== Error in submitForm ===', error)
         ElMessage.error(dialogMode.value === 'create' ? '创建失败' : '更新失败')
       }
+    } else {
+      console.log('Form validation FAILED')
     }
   })
 }
@@ -301,7 +409,7 @@ const openImportDialog = () => {
 }
 
 // 处理文件选择
-const handleFileChange = (file: File) => {
+const handleFileChange = (file: any) => {
   importFile.value = file.raw
 }
 
@@ -330,7 +438,8 @@ const handleSelectionChange = (selection: QuestionBank[]) => {
 }
 
 // 格式化时间
-const formatTime = (time: string) => {
+const formatTime = (time: string | null | undefined) => {
+  if (!time) return '-'
   return new Date(time).toLocaleString('zh-CN', {
     year: 'numeric',
     month: '2-digit',
@@ -488,17 +597,26 @@ onMounted(() => {
                 </el-button>
               </div>
             </div>
-            <div class="question-content">{{ question.content }}</div>
-            <div class="question-options">
+            <div class="question-content">{{ question.description }}</div>
+            <!-- 选择题显示选项 -->
+            <div v-if="(question.type === QType.SINGLE_CHOICE || question.type === QType.MULTI_CHOICE) && question.options" class="question-options">
               <div v-for="(_opt, optIndex) in question.options" :key="optIndex" class="option-item">
-                <span :class="['option-label', { 'option-correct': question.correct_answer === String(optIndex) }]">
-                  {{ String.fromCharCode(65 + optIndex) }}.
-                </span>
+                <span class="option-label">{{ String.fromCharCode(65 + optIndex) }}.</span>
                 <span class="option-text">{{ question.options[optIndex] }}</span>
-                <el-tag v-if="question.correct_answer === String(optIndex)" size="small" type="success">
+                <!-- 单选题正确答案标记 -->
+                <el-tag v-if="question.type === QType.SINGLE_CHOICE && question.answer === String.fromCharCode(65 + optIndex)" size="small" type="success">
+                  正确答案
+                </el-tag>
+                <!-- 多选题正确答案标记 -->
+                <el-tag v-if="question.type === QType.MULTI_CHOICE && question.answer && question.answer.includes(String.fromCharCode(65 + optIndex))" size="small" type="success">
                   正确答案
                 </el-tag>
               </div>
+            </div>
+            <!-- 主观题显示参考答案摘要 -->
+            <div v-if="(question.type === QType.SHORT_ANSWER || question.type === QType.CODE) && question.answer" class="question-answer-preview">
+              <span class="answer-label">参考答案：</span>
+              <span class="answer-text">{{ question.answer.substring(0, 50) }}{{ question.answer.length > 50 ? '...' : '' }}</span>
             </div>
           </div>
         </div>
@@ -521,39 +639,68 @@ onMounted(() => {
         label-position="left"
       >
         <el-form-item label="题目类型" required>
-          <el-tag>单选题</el-tag>
+          <el-select v-model="tempQuestion.type" placeholder="请选择题型" style="width: 200px">
+            <el-option label="单选题" :value="QType.SINGLE_CHOICE" />
+            <el-option label="多选题" :value="QType.MULTI_CHOICE" />
+            <el-option label="主观简答题" :value="QType.SHORT_ANSWER" />
+            <el-option label="主观编程题" :value="QType.CODE" />
+          </el-select>
         </el-form-item>
 
-        <el-form-item label="题目内容" required>
+        <el-form-item label="题目题干" required>
           <el-input
-            v-model="tempQuestion.content"
+            v-model="tempQuestion.description"
             type="textarea"
             :rows="3"
-            placeholder="请输入题目内容"
+            placeholder="请输入题目题干"
             maxlength="500"
             show-word-limit
           />
         </el-form-item>
 
-        <el-form-item label="选项" required>
+        <!-- 选择题选项（仅单选和多选题显示） -->
+        <el-form-item v-if="tempQuestion.type === QType.SINGLE_CHOICE || tempQuestion.type === QType.MULTI_CHOICE" label="选项" required>
           <div class="options-input">
-            <div v-for="(_opt, index) in tempQuestion.options" :key="index" class="option-input-row">
+            <div v-for="(_opt, index) in tempQuestion.options || []" :key="index" class="option-input-row">
               <span class="option-label">{{ String.fromCharCode(65 + index) }}.</span>
               <el-input
-                v-model="tempQuestion.options[index]"
+                v-model="tempQuestion.options![index]"
                 :placeholder="`请输入选项${String.fromCharCode(65 + index)}`"
               />
             </div>
           </div>
         </el-form-item>
 
-        <el-form-item label="正确答案" required>
-          <el-radio-group v-model="tempQuestion.correct_answer">
-            <el-radio value="0">A</el-radio>
-            <el-radio value="1">B</el-radio>
-            <el-radio value="2">C</el-radio>
-            <el-radio value="3">D</el-radio>
+        <!-- 单选题正确答案 -->
+        <el-form-item v-if="tempQuestion.type === QType.SINGLE_CHOICE" label="正确答案" required>
+          <el-radio-group v-model="tempQuestion.answer">
+            <el-radio value="A">A</el-radio>
+            <el-radio value="B">B</el-radio>
+            <el-radio value="C">C</el-radio>
+            <el-radio value="D">D</el-radio>
           </el-radio-group>
+        </el-form-item>
+
+        <!-- 多选题正确答案 -->
+        <el-form-item v-if="tempQuestion.type === QType.MULTI_CHOICE" label="正确答案" required>
+          <el-checkbox-group v-model="multiChoiceAnswer">
+            <el-checkbox label="A">A</el-checkbox>
+            <el-checkbox label="B">B</el-checkbox>
+            <el-checkbox label="C">C</el-checkbox>
+            <el-checkbox label="D">D</el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+
+        <!-- 主观题和编程题参考答案 -->
+        <el-form-item v-if="tempQuestion.type === QType.SHORT_ANSWER || tempQuestion.type === QType.CODE" label="参考答案" required>
+          <el-input
+            v-model="tempQuestion.answer"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入参考答案"
+            maxlength="1000"
+            show-word-limit
+          />
         </el-form-item>
 
         <el-form-item label="解析">

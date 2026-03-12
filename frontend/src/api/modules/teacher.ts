@@ -1,5 +1,5 @@
 import { request } from '../client'
-import type { Exam, ExamRecord, QuestionBank, QuestionBankRequest, QuestionForm, StudentGrade, GradeStatistics, GradeFilterRequest, AnalyticsData, AnalyticsFilterRequest, CheatingRecord, ClassExam, PageResponse, ExamDetail, Question } from '@/types'
+import type { Exam, ExamRecord, QuestionBank, QuestionBankRequest, QuestionForm, StudentGrade, GradeStatistics, GradeFilterRequest, AnalyticsData, AnalyticsFilterRequest, CheatingRecord, ClassExam, PageResponse, ExamDetail, Question, StudentPaper, StudentPaperDetail, GradingScoreRequest, GradingResponse } from '@/types'
 
 // 教师端 API
 export const teacherApi = {
@@ -35,14 +35,23 @@ export const teacherApi = {
     })
   },
 
-  // 提交阅卷结果
-  submitGrading(examId: number, data: { exam_record_id: number; scores: Array<{ question_id: number; points: number }> }) {
-    return request.put(`/teacher/exams/${examId}/submit`, data)
+  // ========== 阅卷相关 API ==========
+  // 获取待阅卷的学生答卷列表
+  getGradingList(examId: number, status?: string) {
+    return request.get<{ exam_id: string; exam_name: string; class_name: string; papers: StudentPaper[] }>(
+      `/teacher/exams/${examId}/grading`,
+      { params: status ? { status } : undefined }
+    )
   },
 
-  // 获取考试阅卷视图
-  getExamReview(examId: number) {
-    return request.get(`/teacher/exams/${examId}/review`)
+  // 获取学生答卷详情（含题目和答案）
+  getStudentPaper(examId: number, studentId: number) {
+    return request.get<StudentPaperDetail>(`/teacher/exams/${examId}/grading/${studentId}`)
+  },
+
+  // 提交阅卷评分
+  submitGrading(examId: number, data: GradingScoreRequest) {
+    return request.put<GradingResponse>(`/teacher/exams/${examId}/grading`, data)
   },
 
   // 获取考试统计分析
