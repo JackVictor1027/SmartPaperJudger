@@ -80,7 +80,7 @@ const handleLogin = async () => {
         <el-form-item>
           <el-input
             v-model="loginForm.username"
-            placeholder="请输入用户名"
+            placeholder="请输入您的姓名"
             :prefix-icon="User"
             size="large"
             @keyup.enter="handleLogin"

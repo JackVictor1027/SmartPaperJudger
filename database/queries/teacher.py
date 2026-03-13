@@ -17,10 +17,12 @@ class QuestionBank(BaseModel):
     description: str
 
 class QuestionUpdate(BaseModel):
-    description:str
+    description: str
     bank_id: int
     type: str
-    answer: dict
+    answer: str
+    options: Optional[list[str]] = None
+    analysis: Optional[str] = None
 
 class TeacherQuery(BaseQuery):
     """教师数据访问类"""
@@ -176,17 +178,29 @@ class TeacherCreate(BaseQuery):
             returning="*"
         )
 
-    async def update_question(self,question_id:int,question:QuestionUpdate):
+    async def update_question(self, question_id: int, question: QuestionUpdate):
         """
         更新题目
         :param question_id:
         :return:
         """
         from ..base import QueryCondition, QueryOptions
+        import json
+
+        update_data = {
+            "description": question.description,
+            "answer": question.answer,
+            "type": question.type,
+            "bank_id": question.bank_id
+        }
+        if question.options:
+            update_data["options"] = json.dumps(question.options, ensure_ascii=False)
+        if question.analysis:
+            update_data["analysis"] = question.analysis
 
         return await self.update(
             "question",
-            {"description":question.description,"answers":question.answers,"type":question.type},
+            update_data,
             QueryOptions(conditions=[QueryCondition(field="id", value=question_id)]),
             returning="*"
         )
@@ -221,10 +235,34 @@ class TeacherCreate(BaseQuery):
             fetch="none"
         )
 
+        # 先获取考试的exam_id（字符串格式）
+        exam_id_result = await self.execute(
+            "SELECT exam_id FROM exam WHERE id = :exam_id",
+            {"exam_id": exam_id},
+            fetch="one"
+        )
+        if not exam_id_result:
+            raise ValueError(f"考试ID {exam_id}不存在")
+        exam_str_id = exam_id_result['exam_id']
+
+        # 删除关联的考试记录
+        await self.execute(
+            "DELETE FROM exam_record WHERE exam_id = :exam_str_id",
+            {"exam_str_id": exam_str_id},
+            fetch="none"
+        )
+
+        # 删除关联的学生答卷
+        await self.execute(
+            "DELETE FROM student_paper WHERE exam_id = :exam_id",
+            {"exam_id": exam_id},
+            fetch="none"
+        )
+
         # 删除关联的成绩汇总
         await self.execute(
-            "DELETE FROM exam_score_summary WHERE exam_id = (SELECT exam_id FROM exam WHERE id = :exam_id)",
-            {"exam_id": exam_id},
+            "DELETE FROM exam_score_summary WHERE exam_id = :exam_str_id",
+            {"exam_str_id": exam_str_id},
             fetch="none"
         )
 
@@ -232,6 +270,20 @@ class TeacherCreate(BaseQuery):
         await self.execute(
             "DELETE FROM exam_paper WHERE exam_id = :exam_id",
             {"exam_id": exam_id},
+            fetch="none"
+        )
+
+        # 删除关联的作弊记录
+        await self.execute(
+            "DELETE FROM cheating_record WHERE exam_id = :exam_str_id",
+            {"exam_str_id": exam_str_id},
+            fetch="none"
+        )
+
+        # 删除关联的申诉记录
+        await self.execute(
+            "DELETE FROM appeal_record WHERE exam_id = :exam_str_id",
+            {"exam_str_id": exam_str_id},
             fetch="none"
         )
 

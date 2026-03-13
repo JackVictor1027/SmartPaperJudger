@@ -34,6 +34,15 @@ class StudentQuery(BaseQuery):
             ])
         )
 
+    async def find_by_name(self, name: str) -> Optional[dict]:
+        """根据姓名查询学生"""
+        return await self.select_one(
+            "student",
+            QueryOptions(conditions=[
+                QueryCondition(field="name", value=name)
+            ])
+        )
+
     async def verify_password(self, student_id: int, password: str) -> bool:
         """
         验证学生密码
@@ -135,3 +144,13 @@ class StudentQuery(BaseQuery):
                 order_by="appeal_time DESC"
             )
         )
+
+    async def has_submitted_exam(self, exam_id: str, student_id: int) -> bool:
+        """检查学生是否已提交指定考试"""
+        sql = """
+            SELECT 1
+            FROM exam_score_summary
+            WHERE exam_id = :exam_id AND student_id = :student_id
+        """
+        result = await self.execute(sql, {"exam_id": exam_id, "student_id": student_id}, fetch="one")
+        return result is not None

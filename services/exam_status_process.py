@@ -122,16 +122,177 @@ class ExamStatusProcess:
 
         finished_exams = result.fetchall()
         if finished_exams:
-            # 对刚结束的考试进行排名计算
+            # 对刚结束的考试进行处理
             for row in finished_exams:
                 self.logger.info(f"考试 [{row.exam_name}] (ID: {row.id}) 状态已更新为: 已结束")
-                # 触发排名计算
                 try:
+                    # 1. 收回所有未提交的答卷
+                    await self._collect_unsubmitted_papers(session, row.id, row.exam_name)
+                    # 2. 触发排名计算
                     await self._calculate_exam_ranks(session, row.exam_id, row.exam_name)
                 except Exception as e:
-                    self.logger.error(f"计算考试 [{row.exam_name}] 排名时出错: {e}")
+                    self.logger.error(f"处理考试 [{row.exam_name}] 结束逻辑时出错: {e}")
 
         await session.commit()
+
+    async def _collect_unsubmitted_papers(
+        self, session: AsyncSession, exam_db_id: int, exam_name: str
+    ):
+        """
+        收回考试结束时所有未提交的答卷
+
+        当考试结束时，将所有状态为 'answering' 的答卷强制收回：
+        1. 获取考试的所有题目
+        2. 对每个未提交的学生，检查哪些题目已有答案记录
+        3. 为没有答案记录的题目创建空记录（答案为空，分数为0）
+        4. 更新答卷状态为 'waiting'（待阅卷）
+
+        Args:
+            session: 数据库会话
+            exam_db_id: 考试的数据库ID (exam.id)
+            exam_name: 考试名称
+        """
+        # 1. 获取考试的所有题目ID
+        questions_sql = """
+            SELECT ep.question_id, ep.point
+            FROM exam_paper ep
+            WHERE ep.exam_id = :exam_id
+            ORDER BY ep.question_id
+        """
+        questions_result = await session.execute(
+            text(questions_sql),
+            {"exam_id": exam_db_id}
+        )
+        questions = questions_result.fetchall()
+
+        if not questions:
+            self.logger.warning(f"考试 [{exam_name}] 没有关联题目，跳过收卷")
+            return
+
+        question_ids = [q.question_id for q in questions]
+        question_points = {q.question_id: q.point for q in questions}
+
+        # 2. 查找所有未提交的答卷
+        check_papers_sql = """
+            SELECT sp.id as paper_id, sp.student_id, s.name as student_name
+            FROM student_paper sp
+            JOIN student s ON sp.student_id = s.id
+            WHERE sp.exam_id = :exam_id AND sp.status = :answering
+        """
+        papers_result = await session.execute(
+            text(check_papers_sql),
+            {"exam_id": exam_db_id, "answering": "answering"}
+        )
+        unsubmitted_papers = papers_result.fetchall()
+
+        if not unsubmitted_papers:
+            self.logger.info(f"考试 [{exam_name}] 所有学生均已提交答卷")
+            return
+
+        # 3. 获取考试ID（字符串）
+        exam_id_str_sql = """
+            SELECT exam_id FROM exam WHERE id = :exam_id
+        """
+        exam_id_result = await session.execute(
+            text(exam_id_str_sql),
+            {"exam_id": exam_db_id}
+        )
+        exam_id_row = exam_id_result.fetchone()
+        if not exam_id_row:
+            self.logger.error(f"无法找到考试ID {exam_db_id} 的exam_id字符串")
+            return
+        exam_id_str = exam_id_row.exam_id
+
+        # 4. 对每个未提交的学生进行强制收卷
+        total_collected = 0
+        for paper in unsubmitted_papers:
+            student_id = paper.student_id
+            student_name = paper.student_name
+
+            # 检查该学生已有的答题记录
+            existing_records_sql = """
+                SELECT question_id
+                FROM exam_record
+                WHERE exam_id = :exam_id AND student_id = :student_id
+            """
+            existing_result = await session.execute(
+                text(existing_records_sql),
+                {"exam_id": exam_id_str, "student_id": student_id}
+            )
+            existing_question_ids = {r.question_id for r in existing_result.fetchall()}
+
+            # 为没有答题记录的题目创建空记录（分数为0）
+            missing_questions = set(question_ids) - existing_question_ids
+            if missing_questions:
+                for q_id in missing_questions:
+                    insert_record_sql = """
+                        INSERT INTO exam_record (exam_id, student_id, question_id, answer, score, submitted_at)
+                        VALUES (:exam_id, :student_id, :question_id, :answer, :score, :submitted_at)
+                    """
+                    await session.execute(
+                        text(insert_record_sql),
+                        {
+                            "exam_id": exam_id_str,
+                            "student_id": student_id,
+                            "question_id": q_id,
+                            "answer": "",  # 空答案
+                            "score": 0.0,  # 0分
+                            "submitted_at": datetime.now()
+                        }
+                    )
+
+            # 计算总分（已有记录的分数 + 新增记录的0分）
+            total_score_sql = """
+                SELECT COALESCE(SUM(score), 0) as total
+                FROM exam_record
+                WHERE exam_id = :exam_id AND student_id = :student_id
+            """
+            total_score_result = await session.execute(
+                text(total_score_sql),
+                {"exam_id": exam_id_str, "student_id": student_id}
+            )
+            total_score = total_score_result.fetchone().total or 0.0
+
+            # 更新成绩汇总表
+            upsert_score_sql = """
+                INSERT INTO exam_score_summary (exam_id, student_id, total_score, exam_name)
+                VALUES (:exam_id, :student_id, :total_score, :exam_name)
+                ON CONFLICT (exam_id, student_id)
+                DO UPDATE SET
+                    total_score = EXCLUDED.total_score,
+                    exam_name = COALESCE(EXCLUDED.exam_name, exam_score_summary.exam_name)
+            """
+            await session.execute(
+                text(upsert_score_sql),
+                {
+                    "exam_id": exam_id_str,
+                    "student_id": student_id,
+                    "total_score": total_score,
+                    "exam_name": exam_name
+                }
+            )
+
+            # 更新答卷状态为 waiting
+            update_status_sql = """
+                UPDATE student_paper
+                SET status = :waiting
+                WHERE id = :paper_id
+            """
+            await session.execute(
+                text(update_status_sql),
+                {"waiting": "waiting", "paper_id": paper.paper_id}
+            )
+
+            total_collected += 1
+            self.logger.info(
+                f"  - 学生 [{student_name}] (ID: {student_id}) 的答卷已强制收回，"
+                f"已作答 {len(existing_question_ids)}/{len(question_ids)} 题，总分: {total_score}"
+            )
+
+        await session.commit()
+        self.logger.info(
+            f"考试 [{exam_name}] 结束，已强制收回 {total_collected} 份未提交的答卷"
+        )
 
     async def _calculate_exam_ranks(self, session: AsyncSession, exam_id: str, exam_name: str):
         """
@@ -187,10 +348,83 @@ class ExamStatusProcess:
 
         self.logger.info(f"考试 [{exam_name}] 排名计算完成，共 {len(scores)} 名学生")
 
+    async def _cleanup_historical_unsubmitted_papers(self, session: AsyncSession):
+        """
+        清理历史遗留的未提交答卷
+
+        在后台程序启动时执行一次全面检查，
+        查找所有状态为 'finished' 的考试，收回其中状态仍为 'answering' 的答卷。
+
+        Args:
+            session: 数据库会话
+        """
+        # 查找所有已结束但仍存在未提交答卷的考试
+        check_sql = """
+            SELECT
+                e.id as exam_db_id,
+                e.exam_id,
+                e.exam_name,
+                e.status,
+                COUNT(sp.id) as unsubmitted_count
+            FROM exam e
+            JOIN student_paper sp ON sp.exam_id = e.id
+            WHERE e.status = :finished
+              AND sp.status = :answering
+            GROUP BY e.id, e.exam_id, e.exam_name, e.status
+            ORDER BY e.id
+        """
+
+        result = await session.execute(
+            text(check_sql),
+            {"finished": ExamStatus.FINISHED, "answering": "answering"}
+        )
+
+        exams_with_unsubmitted = result.fetchall()
+
+        if not exams_with_unsubmitted:
+            self.logger.info("历史遗留答卷检查完成：无需要清理的未提交答卷")
+            return
+
+        self.logger.warning(
+            f"发现 {len(exams_with_unsubmitted)} 场考试存在未提交的答卷，开始清理..."
+        )
+
+        total_collected = 0
+        for row in exams_with_unsubmitted:
+            exam_db_id = row.exam_db_id
+            exam_name = row.exam_name
+            unsubmitted_count = row.unsubmitted_count
+
+            self.logger.info(
+                f"正在清理考试 [{exam_name}] (ID: {exam_db_id}) "
+                f"的 {unsubmitted_count} 份未提交答卷..."
+            )
+
+            # 收回该考试的所有未提交答卷
+            await self._collect_unsubmitted_papers(session, exam_db_id, exam_name)
+            total_collected += unsubmitted_count
+
+        await session.commit()
+        self.logger.info(f"历史遗留答卷清理完成，共收回 {total_collected} 份答卷")
+
     async def _run_loop(self):
         """后台任务主循环"""
         self.logger.info(f"考试状态管理后台进程已启动，检查间隔: {self.check_interval} 秒")
 
+        # 启动时执行一次历史遗留问题的清理
+        try:
+            async for session in get_session():
+                try:
+                    await self._cleanup_historical_unsubmitted_papers(session)
+                    break
+                except Exception as e:
+                    self.logger.error(f"清理历史遗留答卷时出错: {e}")
+                    await session.rollback()
+                    break
+        except Exception as e:
+            self.logger.error(f"获取数据库会话进行历史清理时出错: {e}")
+
+        # 进入主循环
         while self._running:
             try:
                 async for session in get_session():

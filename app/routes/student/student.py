@@ -72,9 +72,20 @@ async def student_login(
     request: LoginRequest,
     session: AsyncSession = Depends(get_session)
 ):
-    """学生登录"""
+    """学生登录
+
+    支持两种登录方式：
+    1. 使用学号（sid）登录
+    2. 使用姓名（name）登录
+    """
     student_query = StudentQuery(session)
+
+    # 首先尝试用学号查找
     student = await student_query.find_by_sid(request.username)
+
+    # 如果没找到，尝试用姓名查找
+    if not student:
+        student = await student_query.find_by_name(request.username)
 
     if student and await student_query.verify_password(student["id"], request.password):
         return {

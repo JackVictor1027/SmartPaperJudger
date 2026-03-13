@@ -22,6 +22,7 @@ CREATE TABLE student (
     sid VARCHAR(20) NOT NULL UNIQUE,
     name VARCHAR(50) NOT NULL,
     class_id INT NOT NULL,
+    password VARCHAR(50) NOT NULL ,
     FOREIGN KEY (class_id) REFERENCES class(id) ON DELETE CASCADE
 );
 
@@ -47,7 +48,9 @@ CREATE TABLE question (
     pid VARCHAR(50) NOT NULL UNIQUE,
     description TEXT NOT NULL,
     answer TEXT NOT NULL,
-    type VARCHAR(20) NOT NULL,
+    type VARCHAR(20) NOT NULL CHECK (type IN ('single_choice', 'multi_choice', 'short_answer', 'code')),
+    options TEXT,
+    analysis TEXT,
     bank_id INT NOT NULL,
     FOREIGN KEY (bank_id) REFERENCES question_bank(id) ON DELETE CASCADE
 );
@@ -56,6 +59,8 @@ COMMENT ON COLUMN question.pid IS '题目编号';
 COMMENT ON COLUMN question.description IS '题目描述';
 COMMENT ON COLUMN question.answer IS '标准答案（可为JSON格式，支持多选/填空等）';
 COMMENT ON COLUMN question.type IS '题目类型：single_choice, multi_choice, short_answer, code 等';
+COMMENT ON COLUMN question.options IS '选择题选项（JSON格式），仅用于single_choice和multi_choice类型';
+COMMENT ON COLUMN question.analysis IS '题目解析/AI判题反馈/教师评语';
 COMMENT ON COLUMN question.bank_id IS '所属题库ID';
 
 -- 考试表
@@ -74,6 +79,16 @@ CREATE TABLE exam (
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'ongoing', 'finished', 'archived')),
     creator_id INT NOT NULL,
     FOREIGN KEY (creator_id) REFERENCES teacher(id)
+);
+
+-- 答卷状态表
+CREATE TABLE student_paper(
+    id SERIAL PRIMARY KEY ,
+    exam_id INT NOT NULL ,
+    student_id INT NOT NULL ,
+    status TEXT NOT NULL DEFAULT 'answering' CHECK ( status IN ('answering','waiting','judged','graded') ),
+    FOREIGN KEY (exam_id) REFERENCES exam(id),
+    FOREIGN KEY (student_id) REFERENCES student(id)
 );
 
 COMMENT ON COLUMN exam.exam_id IS '考试编号';

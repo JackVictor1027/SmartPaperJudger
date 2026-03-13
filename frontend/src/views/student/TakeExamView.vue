@@ -296,6 +296,24 @@ onMounted(() => {
 
             <!-- 编程题 -->
             <div v-if="question.type === 'code'" class="text-answer">
+              <div class="code-notice">
+                <el-alert
+                  type="info"
+                  :closable="false"
+                  show-icon
+                >
+                  <template #title>
+                    <strong>代码格式要求：</strong>
+                  </template>
+                  <p>请定义一个名为 <code>solution</code> 的函数作为程序入口，例如：</p>
+                  <pre><code>def solution():
+    # 你的代码逻辑
+    result = []
+    # ...
+    return result</code></pre>
+                  <p>AI判卷系统会自动调用 <code>solution()</code> 函数进行测试。</p>
+                </el-alert>
+              </div>
               <el-input
                 v-model="answers[question.id]"
                 type="textarea"
