@@ -1612,8 +1612,8 @@ async def submit_grading_scores(
         feedback_url=None
     )
 
-    # 更新答卷状态为 judged（阅卷完毕）
-    await exam_query.update_student_paper_status(exam_id, request.student_id, "judged")
+    # 更新答卷状态为 graded（已评分）
+    await exam_query.update_student_paper_status(exam_id, request.student_id, "graded")
 
     logger.info(f"教师完成学生ID [{request.student_id}] 在考试 [{exam_id}] 的阅卷，新总分: {new_total_score}")
 
@@ -1621,7 +1621,7 @@ async def submit_grading_scores(
         "message": "阅卷完成",
         "student_id": request.student_id,
         "total_score": float(new_total_score),
-        "status": "judged"
+        "status": "graded"
     }
 
 

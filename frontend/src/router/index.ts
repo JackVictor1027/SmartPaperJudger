@@ -108,6 +108,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '考试记录与成绩' }
       },
       {
+        path: 'results/:id',
+        name: 'ExamResultDetail',
+        component: () => import('@/views/student/ExamResultDetailView.vue'),
+        meta: { title: '试卷详情' }
+      },
+      {
         path: 'feedback',
         name: 'StudentFeedback',
         component: () => import('@/views/student/FeedbackView.vue'),

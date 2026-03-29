@@ -607,19 +607,28 @@ async def get_exam_result(
     session: AsyncSession = Depends(get_session)
 ):
     """
-    获取考试结果和回顾
+    获取考试结果和回顾（学生查看自己的答卷详情）
 
-    只有考试结束后才能查看
+    业务逻辑：
+    1. 验证考试存在且属于学生所在班级
+    2. 验证答卷状态为 graded（成绩已发布）或 judged（已阅卷）
+    3. 返回学生自己的答卷详情，包括题目、答案、得分等信息
+
+    Args:
+        exam_id: 考试ID (exam.id)
     """
+    student_id = current_student["id"]
     student_query = StudentQuery(session)
-    class_name = await student_query.get_class_name(current_student["id"])
+    exam_query = ExamQuery(session)
+
+    class_name = await student_query.get_class_name(student_id)
 
     if not class_name:
         raise HTTPException(status_code=400, detail="学生未分配班级")
 
-    # 查询考试
+    # 查询考试基本信息
     exam_sql = """
-        SELECT id, exam_id, exam_name, status
+        SELECT id, exam_id, exam_name, subject, semester, total_points, status, start_time, end_time
         FROM exam
         WHERE id = :exam_id AND class_name = :class_name
     """
@@ -630,9 +639,93 @@ async def get_exam_result(
     if not exam_row:
         raise HTTPException(status_code=404, detail="考试不存在或无权访问")
 
-    # TODO: 实现考试结果查询逻辑
+    # 检查答卷状态 - 只有 graded 或 judged 状态才能查看
+    paper_status = await exam_query.get_student_paper_status(exam_id, student_id)
+
+    if paper_status not in ["graded", "judged"]:
+        raise HTTPException(status_code=400, detail=f"答卷尚未阅卷完成，当前状态: {paper_status or '未提交'}")
+
+    # 获取学生信息
+    student_info_sql = """
+        SELECT sid, name, c.class_name
+        FROM student s
+        JOIN class c ON s.class_id = c.id
+        WHERE s.id = :student_id
+    """
+    student_result = await session.execute(text(student_info_sql), {"student_id": student_id})
+    student_row = student_result.fetchone()
+
+    if not student_row:
+        raise HTTPException(status_code=404, detail="学生信息不存在")
+
+    # 获取学生的答题记录
+    answers_sql = """
+        SELECT
+            er.id as record_id,
+            er.question_id,
+            er.answer as student_answer,
+            er.score,
+            er.submitted_at,
+            q.description as question_description,
+            q.type as question_type,
+            q.answer as correct_answer,
+            q.options,
+            q.analysis,
+            ep.point as max_point
+        FROM exam_record er
+        JOIN question q ON er.question_id = q.id
+        JOIN exam_paper ep ON ep.exam_id = :exam_id AND ep.question_id = q.id
+        WHERE er.exam_id = :exam_code AND er.student_id = :student_id
+        ORDER BY q.id
+    """
+
+    answers_result = await session.execute(
+        text(answers_sql),
+        {"exam_id": exam_id, "exam_code": exam_row.exam_id, "student_id": student_id}
+    )
+    answer_rows = answers_result.fetchall()
+
+    # 构建答题记录列表
+    answers = []
+    for row in answer_rows:
+        # 解析 options JSON 字段（如果是选择题）
+        options = json.loads(row.options) if row.options else []
+
+        answers.append({
+            "record_id": row.record_id,
+            "question_id": row.question_id,
+            "student_answer": row.student_answer or "",
+            "score": float(row.score) if row.score is not None else 0.0,
+            "submitted_at": row.submitted_at.isoformat() if row.submitted_at else None,
+            "question_description": row.question_description,
+            "question_type": row.question_type,
+            "max_point": row.max_point,
+            "correct_answer": row.correct_answer,
+            "options": options,
+            "analysis": row.analysis
+        })
+
+    # 计算总分
+    total_score = sum(ans["score"] for ans in answers)
+
+    # 返回答卷详情
     return {
-        "message": "考试结果查询功能待实现"
+        "exam_id": exam_row.id,
+        "exam_code": exam_row.exam_id,
+        "exam_name": exam_row.exam_name,
+        "subject": exam_row.subject,
+        "semester": exam_row.semester,
+        "total_points": exam_row.total_points,
+        "score": total_score,
+        "status": exam_row.status,
+        "paper_status": paper_status,
+        "start_time": exam_row.start_time.isoformat() if exam_row.start_time else None,
+        "end_time": exam_row.end_time.isoformat() if exam_row.end_time else None,
+        "student_id": student_id,
+        "sid": student_row.sid,
+        "student_name": student_row.name,
+        "class_name": student_row.class_name,
+        "answers": answers
     }
 
 
@@ -648,7 +741,7 @@ async def get_exam_records(
     """
     student_id = current_student["id"]
 
-    # 查询学生的考试记录，关联考试信息
+    # 查询学生的考试记录，关联考试信息和答卷状态
     sql = """
         SELECT
             e.id as exam_id,
@@ -661,7 +754,8 @@ async def get_exam_records(
             e.status as exam_status,
             ess.total_score,
             ess.rank_in_class,
-            er.submitted_at
+            er.submitted_at,
+            sp.status as paper_status
         FROM exam_score_summary ess
         JOIN exam e ON ess.exam_id = e.exam_id
         LEFT JOIN (
@@ -669,6 +763,7 @@ async def get_exam_records(
             FROM exam_record
             GROUP BY exam_id, student_id
         ) er ON ess.exam_id = er.exam_id AND ess.student_id = er.student_id
+        LEFT JOIN student_paper sp ON sp.exam_id = e.id AND sp.student_id = ess.student_id
         WHERE ess.student_id = :student_id
         ORDER BY e.start_time DESC
     """
@@ -689,7 +784,8 @@ async def get_exam_records(
             "student_id": student_id,
             "submitted_at": row.submitted_at.isoformat() if row.submitted_at else None,
             "score": float(row.total_score) if row.total_score is not None else None,
-            "status": row.exam_status
+            "status": row.exam_status,
+            "paper_status": row.paper_status  # 添加答卷状态
         })
 
     return records

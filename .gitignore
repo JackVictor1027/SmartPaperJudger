@@ -40,3 +40,7 @@ database/test_data.sql
 
 # Windows reserved device names
 nul
+
+# test
+tests
+test_main.http
