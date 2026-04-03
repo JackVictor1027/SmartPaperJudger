@@ -185,3 +185,24 @@ COMMENT ON COLUMN appeal_record.appeal_time IS '申诉时间';
 COMMENT ON COLUMN appeal_record.appeal_status IS '申诉状态';
 COMMENT ON COLUMN appeal_record.appeal_text IS '申诉内容';
 COMMENT ON COLUMN appeal_record.proof_img IS '证明图片路径（可存多个，用JSON或单独表）';
+
+-- 个性化学习反馈表
+CREATE TABLE feedback(
+    id SERIAL PRIMARY KEY ,
+    sid VARCHAR(20) NOT NULL,
+    sname VARCHAR(50) NOT NULL,
+    exam_id VARCHAR(50) NOT NULL,
+    exam_name VARCHAR(100) NOT NULL,
+    url VARCHAR(200) NOT NULL ,
+    create_time TIMESTAMP NOT NULL ,
+    FOREIGN KEY (sid) REFERENCES student(sid),
+    FOREIGN KEY (exam_id) REFERENCES exam(exam_id),
+    UNIQUE (sid, exam_id)
+);
+
+COMMENT ON COLUMN feedback.sid IS '某位学生的学号';
+COMMENT ON COLUMN feedback.sname IS '某位学生的姓名';
+COMMENT ON COLUMN feedback.exam_id IS '某位学生参加的某场考试的编号';
+COMMENT ON COLUMN feedback.exam_name IS '某位学生参加的某场考试的名称';
+COMMENT ON COLUMN feedback.url IS 'PDF文件存放在后端/服务端系统的何处，这是为了方便文件管理设定的链接字段';
+COMMENT ON COLUMN feedback.create_time IS 'PDF文件的创建时间';

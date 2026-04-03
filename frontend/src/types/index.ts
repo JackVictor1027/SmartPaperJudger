@@ -164,7 +164,7 @@ export interface LearningFeedback {
 // 学习反馈记录
 export interface FeedbackRecord {
   id: number
-  exam_id: number
+  exam_id: string
   exam_title: string
   exam_subject?: string
   exam_time: string

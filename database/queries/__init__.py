@@ -5,9 +5,11 @@
 from .teacher import TeacherQuery
 from .student import StudentQuery
 from .exam import ExamQuery
+from .feedback import FeedbackQuery
 
 __all__ = [
     "TeacherQuery",
     "StudentQuery",
     "ExamQuery",
+    "FeedbackQuery",
 ]

@@ -5,7 +5,7 @@ import logging
 
 from database import init_db, close_db
 from services import start_status_processor, stop_status_processor
-from app.routes.student import student_router
+from app.routes.student import student_router, feedback_router
 from app.routes.teacher import teacher_router
 
 logging.basicConfig(level=logging.INFO)
@@ -43,3 +43,4 @@ app.add_middleware(
 # 注册路由
 app.include_router(student_router)
 app.include_router(teacher_router)
+app.include_router(feedback_router)

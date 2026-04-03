@@ -29,8 +29,28 @@ apiClient.interceptors.response.use(
   (response: AxiosResponse) => {
     return response.data
   },
-  (error) => {
-    const message = error.response?.data?.message || error.message || '请求失败'
+  async (error) => {
+    let message = error.message || '请求失败'
+
+    // 处理 blob 类型的错误响应（如下载文件失败）
+    if (error.response?.data instanceof Blob) {
+      try {
+        const text = await error.response.data.text()
+        try {
+          const json = JSON.parse(text)
+          message = json.detail || json.message || message
+        } catch {
+          message = text || message
+        }
+      } catch {
+        // 解析失败，使用默认消息
+      }
+    } else if (error.response?.data?.message) {
+      message = error.response.data.message
+    } else if (error.response?.data?.detail) {
+      message = error.response.data.detail
+    }
+
     ElMessage.error(message)
 
     // 处理 401 未授权

@@ -36,7 +36,7 @@ database/test_data.sql
 
 # Markdowns for CodeAI
 报错信息.md
-问题描述文档.md
+需求描述文档.md
 
 # Windows reserved device names
 nul
@@ -46,4 +46,4 @@ tests
 test_main.http
 img.png
 报错信息.md
-问题描述文档.md
+需求描述文档.md

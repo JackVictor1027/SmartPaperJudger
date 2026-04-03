@@ -4,7 +4,7 @@
 """
 from .pool import init_db, close_db, get_session, is_connected
 from .base import BaseQuery, QueryCondition, QueryOptions, PageResult
-from .queries import TeacherQuery, StudentQuery, ExamQuery
+from .queries import TeacherQuery, StudentQuery, ExamQuery, FeedbackQuery
 from .config import config, DatabaseConfig
 
 __all__ = [
@@ -25,4 +25,5 @@ __all__ = [
     "TeacherQuery",
     "StudentQuery",
     "ExamQuery",
+    "FeedbackQuery",
 ]
