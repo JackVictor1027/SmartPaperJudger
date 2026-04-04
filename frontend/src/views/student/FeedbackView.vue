@@ -254,7 +254,7 @@ onMounted(() => {
                 :loading="previewing === row.exam_id"
                 @click="previewPdf(row)"
               >
-                {{ previewing === row.exam_id ? '加载中...' : '预览' }}
+                {{ previewing === row.exam_id ? '加载中...' : '' }}
               </el-button>
               <el-button
                 type="primary"
