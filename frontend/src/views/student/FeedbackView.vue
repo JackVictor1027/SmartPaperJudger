@@ -45,7 +45,8 @@ const getStatusText = (record: FeedbackRecord) => {
 }
 
 // 获取状态颜色
-const getStatusColor = (record: FeedbackRecord) => {
+const
+    getStatusColor = (record: FeedbackRecord) => {
   return record.has_feedback ? '#67c23a' : '#909399'
 }
 
@@ -84,8 +85,27 @@ const downloadPdf = async (record: FeedbackRecord) => {
   downloading.value = record.exam_id
   try {
     const response = await studentApi.downloadFeedbackPdf(record.exam_id)
-    // 响应拦截器返回 response.data，对于 blob 响应类型，response.data 已经是 Blob 对象
-    const blob = response instanceof Blob ? response : new Blob([response], { type: 'application/pdf' })
+
+    // 调试：输出响应结构
+    console.log('下载PDF响应:', response)
+
+    // 响应拦截器对于 blob 类型返回完整的 response 对象
+    let blob: Blob
+    if (response instanceof Blob) {
+      blob = response
+    } else if (response.data instanceof Blob) {
+      blob = response.data
+    } else {
+      blob = new Blob([response.data], { type: 'application/pdf' })
+    }
+
+    console.log('下载Blob size:', blob.size)
+
+    if (blob.size === 0) {
+      ElMessage.error('PDF 文件为空，请重新生成反馈')
+      return
+    }
+
     const url = window.URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -96,6 +116,7 @@ const downloadPdf = async (record: FeedbackRecord) => {
     window.URL.revokeObjectURL(url)
     ElMessage.success('下载成功')
   } catch (error) {
+    console.error('下载PDF出错:', error)
     // 错误已在响应拦截器中处理
   } finally {
     downloading.value = null
@@ -111,11 +132,49 @@ const previewPdf = async (record: FeedbackRecord) => {
   previewing.value = record.exam_id
   try {
     const response = await studentApi.downloadFeedbackPdf(record.exam_id)
-    // 响应拦截器返回 response.data，对于 blob 响应类型，response.data 已经是 Blob 对象
-    const blob = response instanceof Blob ? response : new Blob([response], { type: 'application/pdf' })
+
+    // 调试：输出响应结构
+    console.log('预览PDF响应:', response)
+    console.log('响应类型:', typeof response)
+    console.log('是否为Blob:', response instanceof Blob)
+    console.log('是否有data属性:', 'data' in response)
+    if ('data' in response) {
+      console.log('response.data类型:', typeof response.data)
+      console.log('response.data是否为Blob:', response.data instanceof Blob)
+      console.log('response.data:', response.data)
+      if (response.data instanceof Blob) {
+        console.log('Blob size:', response.data.size)
+        console.log('Blob type:', response.data.type)
+      }
+    }
+
+    // 响应拦截器对于 blob 类型返回完整的 response 对象
+    let blob: Blob
+    if (response instanceof Blob) {
+      blob = response
+    } else if (response.data instanceof Blob) {
+      blob = response.data
+    } else {
+      blob = new Blob([response.data], { type: 'application/pdf' })
+    }
+
+    // 验证 blob 是否有效
+    if (blob.size === 0) {
+      console.error('PDF Blob 为空！完整响应:', response)
+      ElMessage.error('PDF 文件为空，请重新生成反馈')
+      return
+    }
+
+    // 检查 blob 类型
+    if (blob.type !== 'application/pdf') {
+      console.warn('警告：返回的文件类型不是 application/pdf，实际类型：', blob.type)
+    }
+
+    console.log('最终使用的Blob:', blob)
     previewUrl.value = window.URL.createObjectURL(blob)
     previewDialogVisible.value = true
   } catch (error) {
+    console.error('预览PDF出错:', error)
     // 错误已在响应拦截器中处理
   } finally {
     previewing.value = null
@@ -232,7 +291,16 @@ onMounted(() => {
       @close="closePreview"
     >
       <div v-if="previewUrl" class="pdf-preview-container">
-        <iframe :src="previewUrl" class="pdf-iframe"></iframe>
+        <object
+          :data="previewUrl"
+          type="application/pdf"
+          class="pdf-object"
+        >
+          <div class="pdf-fallback">
+            <p>您的浏览器不支持预览PDF，请下载后查看：</p>
+            <a :href="previewUrl" :download="`学习反馈.pdf`">点击下载PDF</a>
+          </div>
+        </object>
       </div>
       <div v-else class="loading-container">
         <el-icon class="is-loading"><Loading /></el-icon>
@@ -330,11 +398,36 @@ onMounted(() => {
   align-items: center;
 }
 
-.pdf-iframe {
+.pdf-object {
   width: 100%;
   height: 100%;
   border: none;
   border-radius: 4px;
+}
+
+.pdf-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
+  color: #606266;
+  font-size: 14px;
+  gap: 16px;
+}
+
+.pdf-fallback a {
+  color: #409eff;
+  text-decoration: none;
+  padding: 8px 16px;
+  border: 1px solid #409eff;
+  border-radius: 4px;
+  transition: all 0.3s;
+}
+
+.pdf-fallback a:hover {
+  background-color: #409eff;
+  color: white;
 }
 
 .loading-container {

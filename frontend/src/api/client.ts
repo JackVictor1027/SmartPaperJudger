@@ -27,6 +27,11 @@ apiClient.interceptors.request.use(
 // 响应拦截器 - 统一处理错误
 apiClient.interceptors.response.use(
   (response: AxiosResponse) => {
+    // 对于 blob 类型的响应，直接返回完整的 response 对象
+    // 这样前端可以访问 response.headers 等信息
+    if (response.config.responseType === 'blob') {
+      return response
+    }
     return response.data
   },
   async (error) => {
