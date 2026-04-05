@@ -24,9 +24,9 @@ const handleLogout = async () => {
 const menuItems = [
   { path: '/teacher/dashboard', icon: HomeFilled, title: '控制台' },
   { path: '/teacher/question-banks', icon: FolderOpened, title: '试题管理' },
-  { path: '/teacher/student-grades', icon: Notebook, title: '学生成绩管理' },
+  { path: '/teacher/student-grades', icon: TrendCharts, title: '成绩报告与统计' },
   { path: '/teacher/exams', icon: Document, title: '考试组织' },
-  { path: '/teacher/analytics', icon: TrendCharts, title: '数据统计与分析' },
+  // { path: '/teacher/analytics', icon: TrendCharts, title: '数据统计与分析' },
   { path: '/teacher/cheating', icon: Warning, title: '作弊监测' }
 ]
 </script>
