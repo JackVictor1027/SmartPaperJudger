@@ -5,6 +5,7 @@ import logging
 
 from database import init_db, close_db
 from services import start_status_processor, stop_status_processor
+from services.cheating_monitor import init_cheating_monitor
 from app.routes.student import student_router, feedback_router
 from app.routes.teacher import teacher_router
 
@@ -19,6 +20,10 @@ async def lifespan(app: FastAPI):
 
     # 启动考试状态管理后台进程
     start_status_processor(check_interval=30)
+
+    # 初始化作弊监测服务
+    init_cheating_monitor()
+
     logger.info("Application started")
 
     yield

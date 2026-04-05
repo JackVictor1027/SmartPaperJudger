@@ -8,7 +8,7 @@ import json
 import logging
 
 from database import get_session
-from database.queries import StudentQuery, ExamQuery
+from database.queries import StudentQuery, ExamQuery, CheatingQuery
 from app.services.ai_grader import grade_description_question, grade_programming_question
 
 logger = logging.getLogger(__name__)
@@ -247,18 +247,28 @@ async def get_exam_detail(
             FROM exam_paper ep
             JOIN question q ON ep.question_id = q.id
             WHERE ep.exam_id = :exam_id
-            ORDER BY ep.question_id
         """
 
         questions_result = await session.execute(text(questions_sql), {"exam_id": exam_id})
         question_rows = questions_result.fetchall()
 
-        # 构建题目列表
-        questions = []
+        # 获取该学生的乱序题目排列
+        order_sql = """
+            SELECT question_order
+            FROM student_paper
+            WHERE exam_id = :exam_id AND student_id = :student_id
+        """
+        order_result = await session.execute(
+            text(order_sql),
+            {"exam_id": exam_id, "student_id": current_student["id"]},
+        )
+        order_row = order_result.fetchone()
+
+        # 构建题目字典
+        question_map = {}
         for row in question_rows:
-            # 解析 options JSON 字段（如果是选择题）
             options = json.loads(row.options) if row.options else []
-            questions.append({
+            question_map[row.id] = {
                 "id": row.id,
                 "pid": row.pid,
                 "content": row.description,
@@ -268,8 +278,27 @@ async def get_exam_detail(
                 "options": options,
                 "answer": row.answer,
                 "analysis": row.analysis,
-                "bank_id": row.bank_id
-            })
+                "bank_id": row.bank_id,
+            }
+
+        # 按学生的乱序排列组装题目列表
+        questions = []
+        if order_row and order_row.question_order:
+            try:
+                shuffled_ids = json.loads(order_row.question_order)
+                for qid in shuffled_ids:
+                    if qid in question_map:
+                        questions.append(question_map[qid])
+                # 补充不在排序中的题目（兼容旧数据）
+                for qid in question_map:
+                    if qid not in shuffled_ids:
+                        questions.append(question_map[qid])
+            except (json.JSONDecodeError, TypeError):
+                # 如果解析失败，使用默认顺序
+                questions = list(question_map.values())
+        else:
+            # 没有乱序数据的旧考试，使用默认顺序
+            questions = list(question_map.values())
 
         response["questions"] = questions
 
@@ -789,3 +818,133 @@ async def get_exam_records(
         })
 
     return records
+
+
+# ==================== 作弊记录与申诉 API ====================
+
+class SubmitAppealRequest(BaseModel):
+    """提交申诉请求"""
+    reason: str
+
+
+@router.get("/cheats")
+async def get_student_cheating_records(
+    student: dict = Depends(get_current_student),
+    session: AsyncSession = Depends(get_session),
+):
+    """获取当前学生的作弊记录"""
+    student_id = student["id"]
+    cheating_query = CheatingQuery(session)
+    records = await cheating_query.get_student_cheating_records(student_id)
+    return {"data": records}
+
+
+@router.post("/cheats/{record_id}/appeal")
+async def submit_appeal(
+    record_id: int,
+    request: SubmitAppealRequest,
+    student: dict = Depends(get_current_student),
+    session: AsyncSession = Depends(get_session),
+):
+    """学生对作弊记录提交申诉"""
+    student_id = student["id"]
+    cheating_query = CheatingQuery(session)
+
+    # 查询作弊记录
+    from database.base import QueryCondition, QueryOptions
+    record = await cheating_query.select_one(
+        "cheating_record",
+        QueryOptions(conditions=[
+            QueryCondition(field="id", value=record_id),
+            QueryCondition(field="student_id", value=student_id),
+        ]),
+    )
+
+    if not record:
+        raise HTTPException(status_code=404, detail="作弊记录不存在")
+
+    # 检查是否已经申诉过
+    existing_appeal = await cheating_query.get_appeal_by_student_exam(
+        record["exam_id"], student_id
+    )
+    if existing_appeal:
+        raise HTTPException(status_code=400, detail="您已经提交过申诉，请等待处理结果")
+
+    # 提交申诉
+    appeal = await cheating_query.submit_appeal({
+        "exam_id": record["exam_id"],
+        "student_id": student_id,
+        "appeal_text": request.reason,
+        "appeal_status": "pending",
+    })
+
+    return {
+        "id": appeal["id"],
+        "cheating_record_id": record_id,
+        "student_id": student_id,
+        "reason": request.reason,
+        "status": "pending",
+        "created_at": str(appeal["appeal_time"]) if appeal.get("appeal_time") else "",
+    }
+
+
+@router.post("/behavior-event")
+async def report_behavior_event(
+    event_data: dict,
+    student: dict = Depends(get_current_student),
+    session: AsyncSession = Depends(get_session),
+):
+    """
+    接收前端上报的考生行为事件（用于动态监测）
+
+    请求体: { "exam_id": str, "event_type": str, "details": str }
+    event_type: tab_switch / window_blur / rapid_answer
+    """
+    import importlib
+    dynamic_detector_mod = importlib.import_module("app.modules.AI-cheating_monitor.dynamic_detector")
+    BehaviorEvent = dynamic_detector_mod.BehaviorEvent
+
+    student_id = student["id"]
+    exam_id = event_data.get("exam_id")
+    event_type = event_data.get("event_type")
+    details = event_data.get("details", "")
+
+    if not exam_id or not event_type:
+        raise HTTPException(status_code=400, detail="缺少必要参数")
+
+    # 获取全局动态监测器实例
+    from services.cheating_monitor import get_dynamic_detector
+    detector = get_dynamic_detector()
+
+    if detector:
+        event = BehaviorEvent(
+            student_id=student_id,
+            exam_id=exam_id,
+            event_type=event_type,
+            timestamp=datetime.now(),
+            details=details,
+        )
+        result = detector.record_event(event)
+
+        if result:
+            # 检测到异常，记录到数据库
+            try:
+                cheating_query = CheatingQuery(session)
+                await cheating_query.insert_cheating_record({
+                    "exam_id": result.exam_id,
+                    "student_id": result.student_id,
+                    "capture_time": result.detected_at,
+                    "description": result.description,
+                    "punishment": "待教师审核",
+                    "report_url": result.details,
+                })
+            except Exception as e:
+                logger.error(f"记录动态监测结果失败: {e}")
+
+            return {
+                "detected": True,
+                "risk_level": result.risk_level,
+                "description": result.description,
+            }
+
+    return {"detected": False}

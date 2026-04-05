@@ -130,6 +130,8 @@ class ExamStatusProcess:
                     await self._collect_unsubmitted_papers(session, row.id, row.exam_name)
                     # 2. 触发排名计算
                     await self._calculate_exam_ranks(session, row.exam_id, row.exam_name)
+                    # 3. 触发静态作弊检测
+                    await self._trigger_static_detection(row.id, row.exam_id, row.exam_name)
                 except Exception as e:
                     self.logger.error(f"处理考试 [{row.exam_name}] 结束逻辑时出错: {e}")
 
@@ -347,6 +349,78 @@ class ExamStatusProcess:
             )
 
         self.logger.info(f"考试 [{exam_name}] 排名计算完成，共 {len(scores)} 名学生")
+
+    async def _trigger_static_detection(self, exam_db_id: int, exam_id_str: str, exam_name: str):
+        """
+        触发静态作弊检测
+        在考试结束后执行静态作弊检测，分析主观题答案相似度。
+
+        Args:
+            exam_db_id: 考试的数据库ID (exam.id)
+            exam_id_str: 考试编号 (exam.exam_id 字符串)
+            exam_name: 考试名称
+        """
+        import importlib
+        _static_detector_mod = importlib.import_module("app.modules.AI-cheating_monitor.static_detector")
+        StaticCheatingDetector = _static_detector_mod.StaticCheatingDetector
+        try:
+            detector = StaticCheatingDetector()
+            # 蟥询所有学生的主观题答题记录
+            async for session in get_session():
+                answers_sql = """
+                    SELECT er.student_id, er.question_id, er.answer, q.type as question_type
+                    FROM exam_record er
+                    JOIN question q ON er.question_id = q.id
+                    WHERE er.exam_id = :exam_id
+                      AND q.type IN ('short_answer', 'code')
+                      AND er.answer IS NOT NULL
+                      AND er.answer != ''
+                    ORDER BY er.question_id, er.student_id
+                """
+                result = await session.execute(text(answers_sql), {"exam_id": exam_id_str})
+                rows = result.fetchall()
+                if not rows:
+                    self.logger.info(f"考试 [{exam_name}] 没有主观题答题记录，跳过静态检测")
+                    return
+
+                answers = [dict(row._mapping) for row in rows]
+                detection_result = detector.detect(exam_id=exam_id_str, exam_name=exam_name, answers=answers)
+                if not detection_result.detections:
+                    self.logger.info(f"考试 [{exam_name}] 靣态检测未发现可疑行为")
+                    return
+                # 写入数据库
+                now = datetime.now()
+                for sim in detection_result.detections:
+                    for student_id in [sim.student_a_id, sim.student_b_id]:
+                        insert_sql = """
+                            INSERT INTO cheating_record
+                                (exam_id, student_id, capture_time, description, punishment, report_url)
+                            VALUES
+                                (:exam_id, :student_id, :capture_time, :description, :punishment, :report_url)
+                            ON CONFLICT DO NOTHING
+                        """
+                        await session.execute(text(insert_sql), {
+                            "exam_id": exam_id_str,
+                            "student_id": student_id,
+                            "capture_time": now,
+                            "description": sim.details,
+                            "punishment": detector.get_punishment(sim.risk_level),
+                            "report_url": sim.details,
+                        })
+                await session.commit()
+                self.logger.info(
+                    f"考试 [{exam_name}] 静态检测完成, "
+                    f"发现 {detection_result.total_flagged} 对可疑作答, "
+                    f"已写入 {detection_result.total_flagged * 2} 条作弊记录"
+                )
+        except Exception as e:
+            self.logger.error(f"静态检测执行失败: {e}", exc_info=True)
+        # 如果获取session失败,尝试rollback
+        try:
+            async for session in get_session():
+                await session.rollback()
+        except:
+            pass
 
     async def _cleanup_historical_unsubmitted_papers(self, session: AsyncSession):
         """

@@ -150,6 +150,9 @@ onMounted(() => {
       >
         <el-table-column prop="exam_title" label="考试名称" min-width="150" />
         <el-table-column prop="type" label="作弊类型" width="150" />
+        <el-table-column prop="description" label="作弊描述" width="150" >
+
+        </el-table-column>
         <el-table-column label="检测时间" width="180">
           <template #default="{ row }">
             {{ formatTime(row.detected_at) }}

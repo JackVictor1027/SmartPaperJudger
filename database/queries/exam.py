@@ -224,7 +224,9 @@ class ExamQuery(BaseQuery):
     # ==================== student_paper 相关查询 ====================
 
     async def create_student_papers(self, exam_id: int, class_name: str) -> None:
-        """为班级中所有学生创建答卷记录"""
+        """为班级中所有学生创建答卷记录，并为每位考生生成乱序的题目排列"""
+        import random
+
         # 先检查是否已存在记录，避免重复插入
         check_sql = """
             SELECT COUNT(*) as count
@@ -239,16 +241,41 @@ class ExamQuery(BaseQuery):
             logger.info(f"考试ID {exam_id} 已存在 {existing_count} 条学生答卷记录，跳过创建")
             return
 
-        # 不存在记录，创建新的
-        sql = """
-            INSERT INTO student_paper (exam_id, student_id, status)
-            SELECT :exam_id, s.id, 'answering'
-            FROM student s
-            JOIN class c ON s.class_id = c.id
-            WHERE c.class_name = :class_name
+        # 获取该考试的所有题目ID
+        questions_sql = """
+            SELECT question_id FROM exam_paper WHERE exam_id = :exam_id
         """
-        await self.execute(sql, {"exam_id": exam_id, "class_name": class_name}, fetch="none")
+        question_rows = await self.execute(questions_sql, {"exam_id": exam_id}, fetch="all")
+        question_ids = [row["question_id"] for row in question_rows]
+
+        # 获取班级中所有学生
+        students = await self.get_students_by_class_name(class_name)
+
+        # 为每位学生生成不同的乱序题目排列
+        for student in students:
+            shuffled = question_ids.copy()
+            random.shuffle(shuffled)
+            question_order_json = json.dumps(shuffled)
+
+            insert_sql = """
+                INSERT INTO student_paper (exam_id, student_id, status, question_order)
+                VALUES (:exam_id, :student_id, 'answering', :question_order)
+            """
+            await self.execute(
+                insert_sql,
+                {
+                    "exam_id": exam_id,
+                    "student_id": student["id"],
+                    "question_order": question_order_json,
+                },
+                fetch="none",
+            )
+
         await self._session.commit()
+        logger.info(
+            f"考试ID {exam_id} 已为班级 {class_name} 的 {len(students)} 名学生"
+            f"创建答卷记录，每位考生题目顺序已打乱"
+        )
 
     async def get_student_paper_status(self, exam_id: int, student_id: int) -> Optional[str]:
         """获取学生答卷状态"""

@@ -87,9 +87,13 @@ CREATE TABLE student_paper(
     exam_id INT NOT NULL ,
     student_id INT NOT NULL ,
     status TEXT NOT NULL DEFAULT 'answering' CHECK ( status IN ('answering','waiting','judged','graded') ),
+    question_order TEXT,
     FOREIGN KEY (exam_id) REFERENCES exam(id),
     FOREIGN KEY (student_id) REFERENCES student(id)
 );
+
+ALTER TABLE student_paper ADD COLUMN question_order TEXT;
+COMMENT ON COLUMN student_paper.question_order IS '每位考生的题目乱序排列（JSON数组，存储question_id的顺序）';
 
 COMMENT ON COLUMN exam.exam_id IS '考试编号';
 COMMENT ON COLUMN exam.exam_name IS '考试名称';
@@ -206,3 +210,4 @@ COMMENT ON COLUMN feedback.exam_id IS '某位学生参加的某场考试的编�
 COMMENT ON COLUMN feedback.exam_name IS '某位学生参加的某场考试的名称';
 COMMENT ON COLUMN feedback.url IS 'PDF文件存放在后端/服务端系统的何处，这是为了方便文件管理设定的链接字段';
 COMMENT ON COLUMN feedback.create_time IS 'PDF文件的创建时间';
+

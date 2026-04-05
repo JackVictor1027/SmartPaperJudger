@@ -9,7 +9,7 @@ import uuid
 import logging
 
 from database import get_session
-from database.queries import TeacherQuery
+from database.queries import TeacherQuery, CheatingQuery
 from database.queries.teacher import TeacherCreate
 from database.queries.exam import ExamQuery
 from app.services.ai_grader import (
@@ -1777,4 +1777,79 @@ async def ai_grade_questions_batch(requests: List[AIGradingRequest]):
         "total_count": len(requests),
         "success_count": success_count,
         "failed_count": failed_count
+    }
+
+
+# ==================== 作弊监测相关 API ====================
+
+class HandleAppealRequest(BaseModel):
+    """处理申诉请求"""
+    approved: bool
+    reason: str
+
+
+@router.get("/cheating-records")
+async def get_cheating_records(
+    page: int = 1,
+    page_size: int = 10,
+    exam_id: Optional[str] = None,
+    session: AsyncSession = Depends(get_session),
+):
+    """获取作弊记录列表（教师端，分页）"""
+    cheating_query = CheatingQuery(session)
+    result = await cheating_query.get_cheating_records(
+        exam_id=exam_id,
+        page=page,
+        page_size=page_size,
+    )
+    return result
+
+
+@router.delete("/cheating-records/{record_id}")
+async def delete_cheating_record(
+    record_id: int,
+    session: AsyncSession = Depends(get_session),
+):
+    """删除作弊记录"""
+    cheating_query = CheatingQuery(session)
+    await cheating_query.delete_cheating_record(record_id)
+    return {"message": "删除成功"}
+
+
+@router.post("/cheating-records/{record_id}/appeal")
+async def handle_appeal(
+    record_id: int,
+    request: HandleAppealRequest,
+    session: AsyncSession = Depends(get_session),
+):
+    """教师处理学生申诉"""
+    # 先获取作弊记录以拿到 exam_id 和 student_id
+    cheating_query = CheatingQuery(session)
+
+    # 查询作弊记录
+    from database.base import QueryCondition, QueryOptions
+    record = await cheating_query.select_one(
+        "cheating_record",
+        QueryOptions(conditions=[
+            QueryCondition(field="id", value=record_id),
+        ]),
+    )
+
+    if not record:
+        raise HTTPException(status_code=404, detail="作弊记录不存在")
+
+    exam_id = record["exam_id"]
+    student_id = record["student_id"]
+
+    await cheating_query.handle_appeal(
+        exam_id=exam_id,
+        student_id=student_id,
+        approved=request.approved,
+        reason=request.reason,
+    )
+
+    return {
+        "message": "申诉已通过" if request.approved else "申诉已驳回",
+        "record_id": record_id,
+        "approved": request.approved,
     }
