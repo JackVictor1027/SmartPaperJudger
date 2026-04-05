@@ -1,6 +1,7 @@
 """
 作弊与申诉记录数据访问模块
 """
+import string
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 import logging
@@ -19,7 +20,7 @@ class CheatingQuery(BaseQuery):
     async def get_cheating_records(
         self,
         exam_id: Optional[str] = None,
-        student_id: Optional[int] = None,
+        student_id: Optional[str] = None,
         page: int = 1,
         page_size: int = 10,
     ) -> dict:
@@ -37,8 +38,8 @@ class CheatingQuery(BaseQuery):
             params["exam_id"] = exam_id
 
         if student_id is not None:
-            conditions.append("cr.student_id = :student_id")
-            params["student_id"] = student_id
+            conditions.append("cr.student_id::text = :student_id")
+            params["student_id"] = str(student_id)
 
         where_clause = ""
         if conditions:
@@ -68,9 +69,12 @@ class CheatingQuery(BaseQuery):
                 ar.appeal_text
             FROM cheating_record cr
             LEFT JOIN exam e ON cr.exam_id = e.exam_id
-            LEFT JOIN student s ON cr.student_id = s.id
-            LEFT JOIN appeal_record ar ON cr.exam_id = ar.exam_id
-                AND cr.student_id = ar.student_id
+            LEFT JOIN student s ON (
+                s.id::text = cr.student_id::text
+                OR s.sid::text = cr.student_id::text
+            )
+            LEFT JOIN appeal_record ar ON ar.exam_id = cr.exam_id
+                AND ar.student_id = s.id
             {where_clause}
             ORDER BY cr.capture_time DESC
             LIMIT :limit OFFSET :offset
@@ -106,7 +110,7 @@ class CheatingQuery(BaseQuery):
             "page_size": page_size,
         }
 
-    async def get_student_cheating_records(self, student_id: int) -> list[dict]:
+    async def get_student_cheating_records(self, student_id: str) -> list[dict]:
         """
         查询学生的作弊记录（学生端），附带申诉信息
         """
@@ -127,13 +131,16 @@ class CheatingQuery(BaseQuery):
                 ar.appeal_text
             FROM cheating_record cr
             LEFT JOIN exam e ON cr.exam_id = e.exam_id
-            LEFT JOIN student s ON cr.student_id = s.id
-            LEFT JOIN appeal_record ar ON cr.exam_id = ar.exam_id
-                AND cr.student_id = ar.student_id
-            WHERE cr.student_id = :student_id
+            LEFT JOIN student s ON (
+                s.id::text = cr.student_id::text
+                OR s.sid::text = cr.student_id::text
+            )
+            LEFT JOIN appeal_record ar ON ar.exam_id = cr.exam_id
+                AND ar.student_id = s.id
+            WHERE cr.student_id::text = :student_id
             ORDER BY cr.capture_time DESC
         """
-        rows = await self.execute(sql, {"student_id": student_id}, fetch="all")
+        rows = await self.execute(sql, {"student_id": str(student_id)}, fetch="all")  # 转换为字符串以匹配数据库 VARCHAR 类型
 
         items = []
         for row in rows:
@@ -196,7 +203,7 @@ class CheatingQuery(BaseQuery):
     async def handle_appeal(
         self,
         exam_id: str,
-        student_id: int,
+        student_id: str,
         approved: bool,
         reason: str,
     ) -> bool:
@@ -232,7 +239,7 @@ class CheatingQuery(BaseQuery):
         return True
 
     async def get_appeal_by_student_exam(
-        self, exam_id: str, student_id: int
+        self, exam_id: str, student_id: str
     ) -> Optional[dict]:
         """查询学生在某场考试中是否已提交申诉"""
         return await self.select_one(

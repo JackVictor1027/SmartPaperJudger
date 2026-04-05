@@ -132,7 +132,7 @@ export interface CheatingRecord {
   exam_record_id: number
   exam_id: number
   exam_title?: string
-  student_id: number
+  student_id: string
   type: string
   description: string
   evidence?: string

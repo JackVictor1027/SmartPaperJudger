@@ -832,10 +832,14 @@ async def get_student_cheating_records(
     student: dict = Depends(get_current_student),
     session: AsyncSession = Depends(get_session),
 ):
-    """获取当前学生的作弊记录"""
-    student_id = student["id"]
+    """获取当前学生的作弊记录：用主键 id 查 student 取学号 sid，再按 sid 查作弊记录。"""
+    student_query = StudentQuery(session)
+    row = await student_query.find_by_id(student["id"])
+    if not row or not row.get("sid"):
+        raise HTTPException(status_code=401, detail="学生不存在或缺少学号")
+    sid = str(row["sid"])
     cheating_query = CheatingQuery(session)
-    records = await cheating_query.get_student_cheating_records(student_id)
+    records = await cheating_query.get_student_cheating_records(sid)
     return {"data": records}
 
 
