@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import logging
 
 from ..base import BaseQuery, QueryCondition, QueryOptions
+from .student import StudentQuery
 
 logger = logging.getLogger(__name__)
 
@@ -203,7 +204,7 @@ class CheatingQuery(BaseQuery):
     async def handle_appeal(
         self,
         exam_id: str,
-        student_id: str,
+        student_id: str | int,
         approved: bool,
         reason: str,
     ) -> bool:
@@ -212,27 +213,41 @@ class CheatingQuery(BaseQuery):
 
         Args:
             exam_id: 考试ID
-            student_id: 学生ID
+            student_id: cheating_record 中的 student_id（多为学号 sid 字符串；旧数据可能为数字字符串）
             approved: 是否通过
             reason: 处理理由
         """
+        cheating_key = str(student_id)
+        sq = StudentQuery(self._session)
+        st_row = await sq.find_by_sid(cheating_key)
+        if not st_row and cheating_key.isdigit():
+            st_row = await sq.find_by_id(int(cheating_key))
+        appeal_student_pk = st_row["id"] if st_row else None
+
+        if appeal_student_pk is None:
+            logger.error(
+                "处理申诉失败：无法将 cheating_record.student_id=%r 映射到学生主键",
+                cheating_key,
+            )
+            return False
+
         status = "approved" if approved else "rejected"
         await self.update(
             "appeal_record",
             {"appeal_status": status},
             QueryOptions(conditions=[
                 QueryCondition(field="exam_id", value=exam_id),
-                QueryCondition(field="student_id", value=student_id),
+                QueryCondition(field="student_id", value=appeal_student_pk),
             ]),
         )
 
-        # 如果申诉通过，可以删除对应的作弊记录
+        # 删除作弊记录时按表中实际存储的键（sid 或旧数据中的 id 文本）
         if approved:
             await self.delete(
                 "cheating_record",
                 QueryOptions(conditions=[
                     QueryCondition(field="exam_id", value=exam_id),
-                    QueryCondition(field="student_id", value=student_id),
+                    QueryCondition(field="student_id", value=cheating_key),
                 ]),
             )
 

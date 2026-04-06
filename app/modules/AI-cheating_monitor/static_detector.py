@@ -97,6 +97,7 @@ class StaticCheatingDetector:
             exam_name: 考试名称
             answers: 答题记录列表，每条包含:
                 - student_id: 学生ID
+                - student_name: 学生姓名
                 - question_id: 题目ID
                 - question_type: 题目类型 (short_answer / code)
                 - answer: 学生答案文本
@@ -321,9 +322,12 @@ class StaticCheatingDetector:
         ans_a: dict, ans_b: dict, similarity: float, q_type: str
     ) -> str:
         """构建检测详情描述"""
+        # 获取学生姓名，如果没有则使用ID
+        name_a = ans_a.get('student_name', f"ID={ans_a['student_id']}")
+        name_b = ans_b.get('student_name', f"ID={ans_b['student_id']}")
         return (
             f"题目类型: {q_type}, "
-            f"学生A(ID={ans_a['student_id']}) 与 学生B(ID={ans_b['student_id']}) "
+            f"学生A({name_a}) 与 学生B({name_b}) "
             f"答案相似度: {similarity:.2%}"
         )
 

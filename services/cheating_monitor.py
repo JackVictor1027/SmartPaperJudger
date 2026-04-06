@@ -19,6 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.pool import get_session
+from database.queries.student import StudentQuery
 
 logger = logging.getLogger(__name__)
 
@@ -59,15 +60,17 @@ async def run_static_detection(exam_db_id: int, exam_id_str: str, exam_name: str
     try:
         async for session in get_session():
             try:
-                # 1. 获取该考试的所有主观题答题记录
+                # 1. 获取该考试的所有主观题答题记录（包含学生姓名）
                 answers_sql = """
                     SELECT
                         er.student_id,
+                        s.name as student_name,
                         er.question_id,
                         er.answer,
                         q.type as question_type
                     FROM exam_record er
                     JOIN question q ON er.question_id = q.id
+                    JOIN student s ON er.student_id = s.id
                     WHERE er.exam_id = :exam_id
                       AND q.type IN ('short_answer', 'code')
                       AND er.answer IS NOT NULL
@@ -98,11 +101,25 @@ async def run_static_detection(exam_db_id: int, exam_id_str: str, exam_name: str
                     logger.info(f"考试 [{exam_name}] 静态检测未发现可疑行为")
                     break
 
+                # cheating_record.student_id 为 VARCHAR（存学号 sid），与 exam_record 整型 id 需映射
+                id_set = set()
+                for sim in detection_result.detections:
+                    id_set.add(sim.student_a_id)
+                    id_set.add(sim.student_b_id)
+                student_query = StudentQuery(session)
+                sid_map = await student_query.get_sid_map_by_ids(list(id_set))
+
                 # 3. 将检测结果写入数据库
                 now = datetime.now()
                 for sim in detection_result.detections:
-                    # 为两个学生都创建作弊记录
-                    for student_id in [sim.student_a_id, sim.student_b_id]:
+                    for internal_id in [sim.student_a_id, sim.student_b_id]:
+                        sid = sid_map.get(internal_id)
+                        if not sid:
+                            logger.warning(
+                                "静态检测跳过写入作弊记录：找不到学号 sid，student.id=%s",
+                                internal_id,
+                            )
+                            continue
                         insert_sql = """
                             INSERT INTO cheating_record
                                 (exam_id, student_id, capture_time, description, punishment, report_url)
@@ -114,7 +131,7 @@ async def run_static_detection(exam_db_id: int, exam_id_str: str, exam_name: str
                             text(insert_sql),
                             {
                                 "exam_id": exam_id_str,
-                                "student_id": student_id,
+                                "student_id": sid,
                                 "capture_time": now,
                                 "description": sim.details,
                                 "punishment": detector.get_punishment(sim.risk_level),

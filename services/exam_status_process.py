@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.pool import get_session
+from database.queries.student import StudentQuery
 
 logger = logging.getLogger(__name__)
 
@@ -388,10 +389,24 @@ class ExamStatusProcess:
                 if not detection_result.detections:
                     self.logger.info(f"考试 [{exam_name}] 靣态检测未发现可疑行为")
                     return
+                # cheating_record.student_id 为 VARCHAR（存学号 sid），exam_record 为整型 id，需先映射
+                id_set = set()
+                for sim in detection_result.detections:
+                    id_set.add(sim.student_a_id)
+                    id_set.add(sim.student_b_id)
+                student_query = StudentQuery(session)
+                sid_map = await student_query.get_sid_map_by_ids(list(id_set))
                 # 写入数据库
                 now = datetime.now()
                 for sim in detection_result.detections:
-                    for student_id in [sim.student_a_id, sim.student_b_id]:
+                    for internal_id in [sim.student_a_id, sim.student_b_id]:
+                        sid = sid_map.get(internal_id)
+                        if not sid:
+                            self.logger.warning(
+                                "静态检测跳过写入作弊记录：找不到学号 sid，student.id=%s",
+                                internal_id,
+                            )
+                            continue
                         insert_sql = """
                             INSERT INTO cheating_record
                                 (exam_id, student_id, capture_time, description, punishment, report_url)
@@ -401,7 +416,7 @@ class ExamStatusProcess:
                         """
                         await session.execute(text(insert_sql), {
                             "exam_id": exam_id_str,
-                            "student_id": student_id,
+                            "student_id": sid,
                             "capture_time": now,
                             "description": sim.details,
                             "punishment": detector.get_punishment(sim.risk_level),

@@ -20,6 +20,7 @@ env/
 后端API.yaml
 tests
 test_main.http
+config.md
 
 # Frontend
 frontend/node_modules/

@@ -852,15 +852,16 @@ async def submit_appeal(
 ):
     """学生对作弊记录提交申诉"""
     student_id = student["id"]
+    sid = str(student["sid"])
     cheating_query = CheatingQuery(session)
 
-    # 查询作弊记录
+    # 查询作弊记录（cheating_record.student_id 存学号 sid）
     from database.base import QueryCondition, QueryOptions
     record = await cheating_query.select_one(
         "cheating_record",
         QueryOptions(conditions=[
             QueryCondition(field="id", value=record_id),
-            QueryCondition(field="student_id", value=student_id),
+            QueryCondition(field="student_id", value=sid),
         ]),
     )
 
@@ -936,7 +937,7 @@ async def report_behavior_event(
                 cheating_query = CheatingQuery(session)
                 await cheating_query.insert_cheating_record({
                     "exam_id": result.exam_id,
-                    "student_id": result.student_id,
+                    "student_id": str(student["sid"]),
                     "capture_time": result.detected_at,
                     "description": result.description,
                     "punishment": "待教师审核",

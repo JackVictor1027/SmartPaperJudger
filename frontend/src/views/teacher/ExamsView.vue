@@ -291,7 +291,7 @@ onMounted(() => {
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button
-              v-if="row.status === 'draft' || row.status === 'published'"
+              v-if="row.status === 'draft'"
               type="success"
               size="small"
               link
@@ -310,7 +310,7 @@ onMounted(() => {
               阅卷
             </el-button>
             <el-button
-                v-if="row.status === 'ongoing' || row.status === 'finished'"
+                v-if="row.status === 'ongoing' || row.status === 'finished' || row.status === 'published'"
               type="primary"
               size="small"
               link

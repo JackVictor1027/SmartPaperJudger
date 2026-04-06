@@ -3,6 +3,16 @@ import type { Exam, ExamRecord, QuestionBank, QuestionBankRequest, QuestionForm,
 
 // 教师端 API
 export const teacherApi = {
+  // 获取教师控制台统计数据
+  getDashboardStats() {
+    return request.get<{
+      total_exams: number
+      total_students: number
+      graded_papers: number
+      pending_papers: number
+    }>('/teacher/dashboard/stats')
+  },
+
   // 获取教师创建的考试列表
   getExams(params?: { page?: number; page_size?: number; status?: string }) {
     return request.get<PageResponse<Exam>>('/teacher/exams', { params })

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, onMounted, nextTick, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ChatDotRound } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import type { Message } from '@/types'
+import MarkdownIt from 'markdown-it'
 
 const userStore = useUserStore()
 const messages = ref<Message[]>([])
@@ -12,14 +13,30 @@ const inputMessage = ref('')
 const messagesContainer = ref<HTMLElement | null>(null)
 const sending = ref(false)
 
+// Markdown解析器
+const md = new MarkdownIt()
+
+// LocalStorage key
+const TUTOR_MESSAGES_KEY = 'tutor_messages'
+
+// 保存消息到本地存储
+const saveMessages = () => {
+  try {
+    localStorage.setItem(TUTOR_MESSAGES_KEY, JSON.stringify(messages.value))
+  } catch (error) {
+    console.error('保存消息失败:', error)
+  }
+}
+
 // 获取历史消息
 const fetchHistory = async () => {
   loading.value = true
   try {
-    // TODO: 调用 API 获取历史消息
-    // const response = await studentApi.getTutorHistory()
-    // messages.value = response.data
-    messages.value = []
+    // 从浏览器本地存储获取历史消息
+    const stored = localStorage.getItem(TUTOR_MESSAGES_KEY)
+    if (stored) {
+      messages.value = JSON.parse(stored)
+    }
   } catch (error) {
     ElMessage.error('获取历史记录失败')
   } finally {
@@ -42,40 +59,57 @@ const sendMessage = async () => {
     timestamp: new Date().toISOString()
   }
   messages.value.push(userMessage)
+  saveMessages()
   inputMessage.value = ''
 
   // 滚动到底部
   await nextTick()
   scrollToBottom()
 
-  // 发送到后端
+  // 发送到AI API
   sending.value = true
   try {
-    // TODO: 调用 API 发送消息
-    // const response = await studentApi.sendTutorMessage(content)
-    // 添加 AI 回复
-    // const aiMessage: Message = {
-    //   id: Date.now() + 1,
-    //   role: 'assistant',
-    //   content: response.data.reply,
-    //   timestamp: new Date().toISOString()
-    // }
-    // messages.value.push(aiMessage)
+    // 调用阿里云通义千问API
+    const response = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer YOUR_DASHSCOPE_API_KEY'
+      },
+      body: JSON.stringify({
+        model: 'qwen3.5-flash',
+        messages: [
+          { role: 'system', content: '你是一位专业的学习助教，擅长帮助学生解答学习中遇到的各种问题。请用简洁、友好的语言回答问题，并在适当的时候提供详细的解释。' },
+          ...messages.value.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({
+            role: m.role,
+            content: m.content
+          }))
+        ]
+      })
+    })
 
-    // 模拟 AI 回复（实际应从 API 获取）
-    setTimeout(() => {
-      const aiMessage: Message = {
-        id: Date.now() + 1,
-        role: 'assistant',
-        content: '这是一条模拟的 AI 回复。实际应该从后端 API 获取真实的 AI 助教回复。',
-        timestamp: new Date().toISOString()
-      }
-      messages.value.push(aiMessage)
-      nextTick(() => scrollToBottom())
-      sending.value = false
-    }, 1000)
+    if (!response.ok) {
+      throw new Error(`API请求失败: ${response.status}`)
+    }
+
+    const data = await response.json()
+    const aiContent = data.choices[0]?.message?.content || '抱歉，我暂时无法回答这个问题。'
+
+    // 添加 AI 回复
+    const aiMessage: Message = {
+      id: Date.now() + 1,
+      role: 'assistant',
+      content: aiContent,
+      timestamp: new Date().toISOString()
+    }
+    messages.value.push(aiMessage)
+    saveMessages()
+
+    nextTick(() => scrollToBottom())
   } catch (error) {
-    ElMessage.error('发送消息失败')
+    console.error('发送消息失败:', error)
+    ElMessage.error('发送消息失败，请稍后重试')
+  } finally {
     sending.value = false
   }
 }
@@ -101,6 +135,11 @@ const handleKeyPress = (event: KeyboardEvent) => {
     event.preventDefault()
     sendMessage()
   }
+}
+
+// 渲染Markdown内容
+const renderMarkdown = (content: string) => {
+  return md.render(content)
 }
 
 onMounted(() => {
@@ -151,7 +190,11 @@ onMounted(() => {
               </span>
               <span class="message-time">{{ formatTime(message.timestamp) }}</span>
             </div>
-            <div class="message-text">{{ message.content }}</div>
+            <div
+              class="message-text"
+              :class="{ 'markdown-content': message.role === 'assistant' }"
+              v-html="message.role === 'assistant' ? renderMarkdown(message.content) : message.content"
+            ></div>
           </div>
         </div>
 
@@ -402,5 +445,117 @@ onMounted(() => {
 
 .messages-container::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* Markdown内容样式 */
+.markdown-content {
+  line-height: 1.8;
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4,
+.markdown-content h5,
+.markdown-content h6 {
+  margin: 12px 0 8px 0;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.markdown-content h1 {
+  font-size: 1.5em;
+}
+
+.markdown-content h2 {
+  font-size: 1.3em;
+}
+
+.markdown-content h3 {
+  font-size: 1.15em;
+}
+
+.markdown-content p {
+  margin: 8px 0;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  margin: 8px 0;
+  padding-left: 24px;
+}
+
+.markdown-content li {
+  margin: 4px 0;
+}
+
+.markdown-content code {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: 'Courier New', monospace;
+  font-size: 0.9em;
+}
+
+.markdown-content pre {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 12px;
+  border-radius: 6px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+
+.markdown-content pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.markdown-content blockquote {
+  border-left: 4px solid #409eff;
+  padding-left: 12px;
+  margin: 8px 0;
+  color: #606266;
+  font-style: italic;
+}
+
+.markdown-content a {
+  color: #409eff;
+  text-decoration: none;
+}
+
+.markdown-content a:hover {
+  text-decoration: underline;
+}
+
+.markdown-content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 8px 0;
+}
+
+.markdown-content th,
+.markdown-content td {
+  border: 1px solid #e0e0e0;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.markdown-content th {
+  background: #f5f7fa;
+  font-weight: 600;
+}
+
+.markdown-content hr {
+  border: none;
+  border-top: 1px solid #e0e0e0;
+  margin: 12px 0;
+}
+
+.markdown-content strong {
+  font-weight: 600;
+}
+
+.markdown-content em {
+  font-style: italic;
 }
 </style>

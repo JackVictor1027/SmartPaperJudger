@@ -43,6 +43,15 @@ class StudentQuery(BaseQuery):
             ])
         )
 
+    async def get_sid_map_by_ids(self, student_ids: list[int]) -> dict[int, str]:
+        """将学生主键 id 批量映射为学号 sid（cheating_record.student_id 等 VARCHAR 字段用）。"""
+        if not student_ids:
+            return {}
+        unique = list(dict.fromkeys(student_ids))
+        sql = "SELECT id, sid FROM student WHERE id = ANY(:ids)"
+        rows = await self.execute(sql, {"ids": unique}, fetch="all")
+        return {int(row["id"]): str(row["sid"]) for row in rows}
+
     async def verify_password(self, student_id: int, password: str) -> bool:
         """
         验证学生密码

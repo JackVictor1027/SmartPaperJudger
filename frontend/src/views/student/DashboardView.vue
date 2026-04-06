@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { studentApi } from '@/api'
-import type { Exam } from '@/types'
+import type { Exam, ExamRecordWithDetails } from '@/types'
 import { Document, Checked, TrendCharts } from '@element-plus/icons-vue'
 
 const stats = ref([
@@ -12,12 +12,61 @@ const stats = ref([
 
 const availableExams = ref<Exam[]>([])
 const loading = ref(false)
+const currentTime = ref(Date.now())
+
+// 考试状态类型
+type ExamTimeStatus = 'not-started' | 'ongoing' | 'finished'
+
+// 计算考试时间状态
+const getExamTimeStatus = (exam: Exam): ExamTimeStatus => {
+  const now = currentTime.value
+  const startTime = new Date(exam.start_time).getTime()
+  const endTime = new Date(exam.end_time).getTime()
+
+  if (now < startTime) {
+    return 'not-started'
+  } else if (now >= startTime && now < endTime) {
+    return 'ongoing'
+  } else {
+    return 'finished'
+  }
+}
+
+// 获取考试状态显示信息
+const getExamStatusDisplay = (exam: Exam) => {
+  const status = getExamTimeStatus(exam)
+  switch (status) {
+    case 'not-started':
+      return { text: '未开始', type: 'info' as const, clickable: false }
+    case 'ongoing':
+      return { text: '参加考试', type: 'primary' as const, clickable: true }
+    case 'finished':
+      return { text: '已结束', type: 'info' as const, clickable: false }
+  }
+}
 
 const fetchDashboardData = async () => {
   loading.value = true
   try {
+    // 获取可参加的考试
     availableExams.value = await studentApi.getAvailableExams()
     stats.value[0].value = availableExams.value.length
+
+    // 获取考试记录（用于统计已完成考试和平均分）
+    const examRecords = await studentApi.getExamRecords()
+
+    // 统计已完成考试：已提交考卷的考试（有submitted_at）
+    const completedExams = examRecords.filter(record => record.submitted_at)
+    stats.value[1].value = completedExams.length
+
+    // 计算平均分：所有已阅卷、有分数的考试
+    const recordsWithScore = examRecords.filter(record => record.score !== undefined && record.score !== null)
+    if (recordsWithScore.length > 0) {
+      const totalScore = recordsWithScore.reduce((sum, record) => sum + (record.score || 0), 0)
+      stats.value[2].value = Math.round((totalScore / recordsWithScore.length) * 10) / 10 // 保留一位小数
+    } else {
+      stats.value[2].value = 0
+    }
   } catch (error) {
     console.error('获取数据失败:', error)
   } finally {
@@ -25,8 +74,15 @@ const fetchDashboardData = async () => {
   }
 }
 
+// 定时更新当前时间（每分钟更新一次）
+const updateCurrentTime = () => {
+  currentTime.value = Date.now()
+}
+
 onMounted(() => {
   fetchDashboardData()
+  // 每分钟更新一次当前时间
+  setInterval(updateCurrentTime, 60000)
 })
 </script>
 
@@ -73,17 +129,24 @@ onMounted(() => {
             {{ new Date(row.start_time).toLocaleString() }}
           </template>
         </el-table-column>
-        <el-table-column prop="duration" label="时长(分钟)" width="120" />
+        <el-table-column prop="limit_time" label="时长(分钟)" width="120" />
         <el-table-column prop="total_points" label="总分" width="100" />
         <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
-            <el-button
-              type="primary"
-              size="small"
-              @click="$router.push(`/student/exams/${row.id}`)"
-            >
-              参加考试
-            </el-button>
+            <template v-if="getExamStatusDisplay(row).clickable">
+              <el-button
+                :type="getExamStatusDisplay(row).type"
+                size="small"
+                @click="$router.push(`/student/exams/${row.id}`)"
+              >
+                {{ getExamStatusDisplay(row).text }}
+              </el-button>
+            </template>
+            <template v-else>
+              <el-tag :type="getExamStatusDisplay(row).type" size="small">
+                {{ getExamStatusDisplay(row).text }}
+              </el-tag>
+            </template>
           </template>
         </el-table-column>
       </el-table>

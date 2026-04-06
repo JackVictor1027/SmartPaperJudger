@@ -1176,6 +1176,55 @@ async def delete_exam(
     raise HTTPException(status_code=500, detail="删除考试失败")
 
 # ==================== 数据统计相关 ====================
+@router.get("/dashboard/stats")
+async def get_dashboard_stats(
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    获取教师控制台统计数据
+
+    返回：
+    - total_exams: 考试总数（所有状态）
+    - total_students: 学生总数
+    - graded_papers: 已批改试卷数（status为graded或judged）
+    - pending_papers: 待批改试卷数（status为waiting）
+    """
+    # 获取考试总数
+    exams_sql = "SELECT COUNT(*) as total FROM exam"
+    exams_result = await session.execute(text(exams_sql))
+    total_exams = exams_result.scalar() or 0
+
+    # 获取学生总数
+    students_sql = "SELECT COUNT(*) as total FROM student"
+    students_result = await session.execute(text(students_sql))
+    total_students = students_result.scalar() or 0
+
+    # 获取已批改试卷数（status为graded或judged）
+    graded_sql = """
+        SELECT COUNT(*) as total
+        FROM student_paper
+        WHERE status IN ('graded', 'judged')
+    """
+    graded_result = await session.execute(text(graded_sql))
+    graded_papers = graded_result.scalar() or 0
+
+    # 获取待批改试卷数（status为waiting）
+    pending_sql = """
+        SELECT COUNT(*) as total
+        FROM student_paper
+        WHERE status = 'waiting'
+    """
+    pending_result = await session.execute(text(pending_sql))
+    pending_papers = pending_result.scalar() or 0
+
+    return {
+        "total_exams": total_exams,
+        "total_students": total_students,
+        "graded_papers": graded_papers,
+        "pending_papers": pending_papers
+    }
+
+
 @router.get("/analytics/exams")
 async def get_finished_exams(
     class_name: Optional[str] = None,
@@ -1841,12 +1890,17 @@ async def handle_appeal(
     exam_id = record["exam_id"]
     student_id = record["student_id"]
 
-    await cheating_query.handle_appeal(
+    ok = await cheating_query.handle_appeal(
         exam_id=exam_id,
         student_id=student_id,
         approved=request.approved,
         reason=request.reason,
     )
+    if not ok:
+        raise HTTPException(
+            status_code=400,
+            detail="无法根据作弊记录关联到学生，申诉处理失败",
+        )
 
     return {
         "message": "申诉已通过" if request.approved else "申诉已驳回",

@@ -24,12 +24,20 @@ const loading = ref(false)
 const fetchDashboardData = async () => {
   loading.value = true
   try {
-    const response = await teacherApi.getExams({ page: 1, page_size: 5 })
-    recentExams.value = response.items || []
+    // 并发获取统计数据和最近考试
+    const [statsResponse, examsResponse] = await Promise.all([
+      teacherApi.getDashboardStats(),
+      teacherApi.getExams({ page: 1, page_size: 5 })
+    ])
 
-    // 更新统计数据（示例数据，实际应从后端获取）
-    stats.value[0].value = recentExams.value.length
-    stats.value[3].value = recentExams.value.filter(e => e.status === 'finished').length
+    // 更新统计数据
+    stats.value[0].value = statsResponse.total_exams
+    stats.value[1].value = statsResponse.total_students
+    stats.value[2].value = statsResponse.graded_papers
+    stats.value[3].value = statsResponse.pending_papers
+
+    // 更新最近考试
+    recentExams.value = examsResponse.items || []
   } catch (error) {
     console.error('获取数据失败:', error)
   } finally {
