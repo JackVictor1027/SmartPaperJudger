@@ -135,6 +135,28 @@ class FeedbackQuery(BaseQuery):
         """
         return await self.execute(sql, {"student_id": student_id}, fetch="one")
 
+    async def get_exam_score_info(self, exam_id: str, student_id: int) -> dict | None:
+        """获取学生在考试中的成绩和排名信息"""
+        sql = """
+            SELECT e.exam_id, e.exam_name, e.subject, e.start_time, e.end_time, e.total_points,
+                   ess.total_score, ess.rank_in_class
+            FROM exam e
+            JOIN exam_score_summary ess ON ess.exam_id = e.exam_id AND ess.student_id = :student_id
+            WHERE e.exam_id = :exam_id
+        """
+        return await self.execute(sql, {"student_id": student_id, "exam_id": exam_id}, fetch="one")
+
+    async def get_paper_status_by_exam_code(self, exam_id: str, student_id: int) -> str | None:
+        """根据 exam_id 字符串获取学生答卷状态"""
+        sql = """
+            SELECT sp.status
+            FROM student_paper sp
+            JOIN exam e ON sp.exam_id = e.id
+            WHERE e.exam_id = :exam_id AND sp.student_id = :student_id
+        """
+        result = await self.execute(sql, {"exam_id": exam_id, "student_id": student_id}, fetch="one")
+        return result["status"] if result else None
+
     async def get_class_rank_info(self, exam_id: str, class_name: str) -> list[dict]:
         """获取某场考试某班级所有学生的排名信息"""
         sql = """

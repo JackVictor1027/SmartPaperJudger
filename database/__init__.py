@@ -4,7 +4,7 @@
 """
 from .pool import init_db, close_db, get_session, is_connected
 from .base import BaseQuery, QueryCondition, QueryOptions, PageResult
-from .queries import TeacherQuery, StudentQuery, ExamQuery, FeedbackQuery, CheatingQuery
+from .dao import TeacherQuery, StudentQuery, ExamQuery, FeedbackQuery, CheatingQuery
 from .config import config, DatabaseConfig
 
 __all__ = [

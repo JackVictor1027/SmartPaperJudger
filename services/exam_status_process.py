@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.pool import get_session
-from database.queries.student import StudentQuery
+from database.dao.student import StudentQuery
 
 logger = logging.getLogger(__name__)
 
