@@ -4,9 +4,7 @@
 在考试进行中，通过以下方式监测考生行为异常：
 1. 屏幕切换/缩放监测 - 检测考生是否频繁切换浏览器标签或窗口
 2. 异常行为模式检测 - 基于答题时间模式分析
-
-注意：真正的摄像头监测需要前端配合 WebRTC，此处主要提供
-后端的异常行为记录接收与处理逻辑。
+3. 摄像头人脸监测 - 检测考生是否长时间左顾右盼或离开摄像头
 """
 
 import logging
@@ -23,7 +21,7 @@ class BehaviorEvent:
     """考生行为事件"""
     student_id: int
     exam_id: str
-    event_type: str      # tab_switch / window_blur / rapid_answer / idle
+    event_type: str      # tab_switch / window_blur / rapid_answer / idle / face_away / no_face
     timestamp: datetime
     details: str = ""
 
@@ -53,6 +51,10 @@ class DynamicCheatingDetector:
     WINDOW_BLUR_HIGH_THRESHOLD = 5      # 窗口失焦次数 >= 5 视为高风险
     WINDOW_BLUR_MEDIUM_THRESHOLD = 3    # 窗口失焦次数 >= 3 视为中风险
     RAPID_ANSWER_THRESHOLD = 3          # 连续快速答题次数 >= 3 视为可疑
+    FACE_AWAY_HIGH_THRESHOLD = 5        # 脸部偏离次数 >= 5 视为高风险
+    FACE_AWAY_MEDIUM_THRESHOLD = 3      # 脸部偏离次数 >= 3 视为中风险
+    NO_FACE_HIGH_THRESHOLD = 5          # 无人脸次数 >= 5 视为高风险
+    NO_FACE_MEDIUM_THRESHOLD = 3        # 无人脸次数 >= 3 视为中风险
 
     def __init__(
         self,
@@ -98,6 +100,10 @@ class DynamicCheatingDetector:
             result = self._check_window_blur(exam_key, student_id, count, event)
         elif event_type == "rapid_answer":
             result = self._check_rapid_answer(exam_key, student_id, count, event)
+        elif event_type == "face_away":
+            result = self._check_face_away(exam_key, student_id, count, event)
+        elif event_type == "no_face":
+            result = self._check_no_face(exam_key, student_id, count, event)
 
         return result
 
@@ -159,6 +165,50 @@ class DynamicCheatingDetector:
             event_type="rapid_answer",
             description=f"连续快速作答 {count} 次",
             details=f"快速作答次数: {count}",
+            detected_at=datetime.now(),
+        )
+
+    def _check_face_away(
+        self, exam_id: str, student_id: int, count: int, event: BehaviorEvent
+    ) -> Optional[DynamicDetectionResult]:
+        """检查脸部偏离屏幕是否达到阈值"""
+        if count < self.FACE_AWAY_MEDIUM_THRESHOLD:
+            return None
+
+        if count >= self.FACE_AWAY_HIGH_THRESHOLD:
+            risk_level = "high"
+        else:
+            risk_level = "medium"
+
+        return DynamicDetectionResult(
+            student_id=student_id,
+            exam_id=exam_id,
+            risk_level=risk_level,
+            event_type="face_away",
+            description=f"考试期间脸部偏离屏幕 {count} 次",
+            details=f"累计偏离次数: {count}, 阈值: 高风险>={self.FACE_AWAY_HIGH_THRESHOLD}, 中风险>={self.FACE_AWAY_MEDIUM_THRESHOLD}",
+            detected_at=datetime.now(),
+        )
+
+    def _check_no_face(
+        self, exam_id: str, student_id: int, count: int, event: BehaviorEvent
+    ) -> Optional[DynamicDetectionResult]:
+        """检查无人脸检测是否达到阈值"""
+        if count < self.NO_FACE_MEDIUM_THRESHOLD:
+            return None
+
+        if count >= self.NO_FACE_HIGH_THRESHOLD:
+            risk_level = "high"
+        else:
+            risk_level = "medium"
+
+        return DynamicDetectionResult(
+            student_id=student_id,
+            exam_id=exam_id,
+            risk_level=risk_level,
+            event_type="no_face",
+            description=f"考试期间摄像头未检测到人脸 {count} 次",
+            details=f"累计未检测到次数: {count}, 阈值: 高风险>={self.NO_FACE_HIGH_THRESHOLD}, 中风险>={self.NO_FACE_MEDIUM_THRESHOLD}",
             detected_at=datetime.now(),
         )
 

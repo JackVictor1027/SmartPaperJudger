@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { studentApi } from '@/api/modules/student'
 import type { Exam } from '@/types'
+import * as faceapi from 'face-api.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -178,6 +179,183 @@ const handleSubmit = async () => {
   }
 }
 
+// ==================== 摄像头人脸检测 ====================
+
+const webcamVideo = ref<HTMLVideoElement | null>(null)
+const webcamActive = ref(false)
+const webcamError = ref('')
+const webcamModelsLoaded = ref(false)
+let detectionTimer: ReturnType<typeof setInterval> | null = null
+let lastReportTime = 0  // 上次上报时间戳，用于冷却期
+let consecutiveAnomalyCount = 0  // 连续异常计数
+let stream: MediaStream | null = null
+
+// 加载 face-api.js 模型
+const loadFaceModels = async () => {
+  try {
+    const MODEL_URL = '/models'
+    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL)
+    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL)
+    webcamModelsLoaded.value = true
+    console.log('[摄像头监控] 模型加载成功')
+  } catch (err) {
+    console.error('[摄像头监控] 模型加载失败:', err)
+    webcamError.value = '监控模型加载失败'
+  }
+}
+
+// 启动摄像头
+const startWebcam = async () => {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    webcamError.value = '浏览器不支持摄像头访问'
+    return
+  }
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 320, height: 240, facingMode: 'user' }
+    })
+    if (webcamVideo.value) {
+      webcamVideo.value.srcObject = stream
+      await webcamVideo.value.play()
+      webcamActive.value = true
+      console.log('[摄像头监控] 摄像头已启动')
+    }
+  } catch (err: any) {
+    console.warn('[摄像头监控] 无法访问摄像头:', err.message)
+    webcamError.value = '无法访问摄像头，考试仍可继续'
+  }
+}
+
+// 停止摄像头
+const stopWebcam = () => {
+  if (detectionTimer) {
+    clearInterval(detectionTimer)
+    detectionTimer = null
+  }
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop())
+    stream = null
+  }
+  webcamActive.value = false
+  console.log('[摄像头监控] 摄像头已停止')
+}
+
+// 估算头部偏航角 (yaw)
+// 基于左右眼中心与鼻尖的水平偏移比例
+const estimateHeadYaw = (landmarks: faceapi.FaceLandmarks68): number => {
+  const positions = landmarks.positions
+
+  // 左眼中心 (点 36-41)
+  const leftEyeX = (positions[36].x + positions[39].x) / 2
+  const leftEyeY = (positions[36].y + positions[39].y) / 2
+
+  // 右眼中心 (点 42-47)
+  const rightEyeX = (positions[42].x + positions[45].x) / 2
+  const rightEyeY = (positions[42].y + positions[45].y) / 2
+
+  // 鼻尖 (点 30)
+  const noseTip = positions[30]
+
+  // 两眼中心
+  const eyeCenterX = (leftEyeX + rightEyeX) / 2
+
+  // 两眼间距
+  const eyeDistance = Math.sqrt(
+    Math.pow(rightEyeX - leftEyeX, 2) + Math.pow(rightEyeY - leftEyeY, 2)
+  )
+
+  if (eyeDistance < 1) return 0
+
+  // 鼻尖相对于两眼中心的水平偏移比例
+  const offsetRatio = (noseTip.x - eyeCenterX) / eyeDistance
+
+  // 将偏移比例映射为近似角度（经验值，比例 * ~60°）
+  // 注意：镜像翻转后，正值表示向右偏，负值表示向左偏
+  const yawDeg = offsetRatio * 60
+
+  return yawDeg
+}
+
+// 运行人脸检测循环
+const runFaceDetection = () => {
+  if (detectionTimer) clearInterval(detectionTimer)
+
+  detectionTimer = setInterval(async () => {
+    if (!webcamVideo.value || !webcamActive.value || !webcamModelsLoaded.value) return
+
+    try {
+      const detections = await faceapi
+        .detectAllFaces(webcamVideo.value, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+
+      if (detections.length === 0) {
+        // 无人脸
+        consecutiveAnomalyCount++
+        if (consecutiveAnomalyCount % 3 === 0) {
+          reportFaceEvent('no_face', '摄像头未检测到人脸')
+        }
+      } else {
+        // 检测到人脸，计算头部姿态
+        const landmarks = detections[0].landmarks
+        const yaw = estimateHeadYaw(landmarks)
+
+        if (Math.abs(yaw) > 25) {
+          consecutiveAnomalyCount++
+          if (consecutiveAnomalyCount % 3 === 0) {
+            reportFaceEvent('face_away', `脸部偏离角度: ${yaw.toFixed(1)}°`)
+          }
+        } else {
+          // 正常状态，重置计数
+          consecutiveAnomalyCount = 0
+        }
+      }
+    } catch (err) {
+      console.warn('[摄像头监控] 检测出错:', err)
+    }
+  }, 1500)  // 每1.5秒检测一次
+}
+
+// 上报人脸事件（带5秒冷却期）
+const reportFaceEvent = async (eventType: string, detail: string) => {
+  const now = Date.now()
+  if (now - lastReportTime < 5000) return  // 5秒冷却期
+  lastReportTime = now
+
+  try {
+    await studentApi.reportBehaviorEvent({
+      exam_id: examId.value,
+      event_type: eventType,
+      details: detail
+    })
+    console.log(`[摄像头监控] 已上报事件: ${eventType} - ${detail}`)
+  } catch (err) {
+    console.warn('[摄像头监控] 上报事件失败:', err)
+  }
+}
+
+// 监听考试状态，自动启停摄像头
+watch(examStatus, async (status) => {
+  if (status?.canAnswer) {
+    // 考试进行中，启动摄像头
+    if (!webcamModelsLoaded.value) {
+      await loadFaceModels()
+    }
+    await startWebcam()
+    if (webcamActive.value) {
+      runFaceDetection()
+    }
+  } else {
+    // 考试结束或未开始，停止摄像头
+    stopWebcam()
+  }
+})
+
+// 组件卸载时清理
+onUnmounted(() => {
+  stopWebcam()
+})
+
 onMounted(() => {
   fetchExamDetail()
 })
@@ -337,6 +515,28 @@ onMounted(() => {
     <el-card v-else-if="!hasQuestions" class="no-permission-card" shadow="never">
       <el-empty description="当前无法查看题目" />
     </el-card>
+
+    <!-- 摄像头监控浮窗 -->
+    <div v-if="examStatus?.canAnswer" class="webcam-floating">
+      <div class="webcam-header">
+        <span class="webcam-title">考试监控</span>
+        <span class="webcam-status" :class="{ active: webcamActive, error: !!webcamError }">
+          {{ webcamError ? '异常' : webcamActive ? '监控中' : '初始化中...' }}
+        </span>
+      </div>
+      <div class="webcam-body">
+        <video
+          ref="webcamVideo"
+          class="webcam-video"
+          autoplay
+          muted
+          playsinline
+        ></video>
+        <div v-if="webcamError" class="webcam-error-overlay">
+          <span>{{ webcamError }}</span>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -490,6 +690,77 @@ onMounted(() => {
 /* 无权限卡片 */
 .no-permission-card {
   text-align: center;
+}
+
+/* 摄像头浮窗 */
+.webcam-floating {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  width: 260px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+  z-index: 999;
+}
+
+.webcam-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  background: #f5f7fa;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.webcam-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.webcam-status {
+  font-size: 11px;
+  color: #909399;
+}
+
+.webcam-status.active {
+  color: #67C23A;
+}
+
+.webcam-status.error {
+  color: #F56C6C;
+}
+
+.webcam-body {
+  position: relative;
+  width: 100%;
+  height: 180px;
+  background: #000;
+}
+
+.webcam-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.webcam-error-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.7);
+  color: #e6e6e6;
+  font-size: 12px;
+  text-align: center;
+  padding: 12px;
 }
 
 /* 响应式 */

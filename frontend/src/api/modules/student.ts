@@ -61,5 +61,10 @@ export const studentApi = {
   // 提交作弊申诉
   submitAppeal(recordId: number, reason: string) {
     return request.post<AppealRecord>(`/student/cheats/${recordId}/appeal`, { reason })
+  },
+
+  // 上报行为事件（摄像头检测、标签切换等）
+  reportBehaviorEvent(data: { exam_id: number; event_type: string; details?: string }) {
+    return request.post('/student/behavior-event', data)
   }
 }
