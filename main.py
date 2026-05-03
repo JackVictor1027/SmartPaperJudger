@@ -4,8 +4,8 @@ from contextlib import asynccontextmanager
 import logging
 
 from database import init_db, close_db
-from services import start_status_processor, stop_status_processor
-from services.cheating_monitor import init_cheating_monitor
+from app.services import start_status_processor, stop_status_processor
+from app.services.cheating_monitor import init_cheating_monitor
 from app.routes.student import student_router, feedback_router
 from app.routes.teacher import teacher_router
 

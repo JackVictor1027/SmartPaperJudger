@@ -239,9 +239,9 @@ onMounted(() => {
         <el-button type="primary" :icon="Plus" @click="handleCreate">
           新建考试
         </el-button>
-        <el-button type="primary" :icon="Upload" @click="openImportDialog">
-          导入考卷
-        </el-button>
+<!--        <el-button type="primary" :icon="Upload" @click="openImportDialog">-->
+<!--          导入考卷-->
+<!--        </el-button>-->
         <el-button type="danger" :icon="Delete" @click="handleBatchDelete">
           批量删除
         </el-button>

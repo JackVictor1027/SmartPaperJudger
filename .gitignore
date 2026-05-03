@@ -31,6 +31,8 @@ frontend/src/components.d.ts
 
 # Claude
 .claude
+.env
+.mcp.json
 
 # database
 database/test_data.sql
@@ -38,6 +40,8 @@ database/test_data.sql
 # Markdowns for CodeAI
 报错信息.md
 需求描述文档.md
+毕业设计报告.md
+项目快速了解.md
 
 # Windows reserved device names
 nul
@@ -45,7 +49,7 @@ nul
 # test
 tests
 test_main.http
-img.png
+tests/img.png
 报错信息.md
 需求描述文档.md
 assets

@@ -9,7 +9,7 @@ from typing import Literal, Optional, List, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_session
-from services.teacher_service import TeacherService
+from app.services.teacher_service import TeacherService
 
 import logging
 logger = logging.getLogger(__name__)

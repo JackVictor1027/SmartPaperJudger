@@ -12,7 +12,7 @@ import logging
 
 from database import get_session
 from database.dao import FeedbackQuery, StudentQuery
-from services.feedback_service import FeedbackService
+from app.services.feedback_service import FeedbackService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/student/feedback", tags=["student-feedback"])

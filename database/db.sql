@@ -190,7 +190,6 @@ CREATE TABLE appeal_record (
 COMMENT ON COLUMN appeal_record.appeal_time IS '申诉时间';
 COMMENT ON COLUMN appeal_record.appeal_status IS '申诉状态';
 COMMENT ON COLUMN appeal_record.appeal_text IS '申诉内容';
-COMMENT ON COLUMN appeal_record.proof_img IS '证明图片路径（可存多个，用JSON或单独表）';
 
 -- 个性化学习反馈表
 CREATE TABLE feedback(

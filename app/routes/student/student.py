@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_session
 from database.dao import StudentQuery
-from services.student_service import StudentService
+from app.services.student_service import StudentService
 
 import logging
 logger = logging.getLogger(__name__)

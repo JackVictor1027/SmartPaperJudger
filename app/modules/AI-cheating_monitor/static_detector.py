@@ -325,11 +325,22 @@ class StaticCheatingDetector:
         # 获取学生姓名，如果没有则使用ID
         name_a = ans_a.get('student_name', f"ID={ans_a['student_id']}")
         name_b = ans_b.get('student_name', f"ID={ans_b['student_id']}")
-        return (
-            f"题目类型: {q_type}, "
-            f"学生A({name_a}) 与 学生B({name_b}) "
-            f"答案相似度: {similarity:.2%}"
-        )
+
+        # 获取题目描述（题干）
+        question_desc = ans_a.get('question_description', '')
+        if question_desc:
+            return (
+                f"题目: {question_desc}\n"
+                f"题目类型: {q_type}, "
+                f"学生A({name_a}) 与 学生B({name_b}) "
+                f"答案相似度: {similarity:.2%}"
+            )
+        else:
+            return (
+                f"题目类型: {q_type}, "
+                f"学生A({name_a}) 与 学生B({name_b}) "
+                f"答案相似度: {similarity:.2%}"
+            )
 
     def get_punishment_description(self, detection: SimilarityResult) -> str:
         """根据检测结果生成处罚描述"""
