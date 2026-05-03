@@ -53,8 +53,8 @@ class DynamicCheatingDetector:
     RAPID_ANSWER_THRESHOLD = 3          # 连续快速答题次数 >= 3 视为可疑
     FACE_AWAY_HIGH_THRESHOLD = 5        # 脸部偏离次数 >= 5 视为高风险
     FACE_AWAY_MEDIUM_THRESHOLD = 3      # 脸部偏离次数 >= 3 视为中风险
-    NO_FACE_HIGH_THRESHOLD = 5          # 无人脸次数 >= 5 视为高风险
-    NO_FACE_MEDIUM_THRESHOLD = 3        # 无人脸次数 >= 3 视为中风险
+    NO_FACE_HIGH_THRESHOLD = 7          # 无人脸次数 >= 7 视为高风险（且才插入记录）
+    NO_FACE_MEDIUM_THRESHOLD = 7        # 无人脸次数 >= 7 视为中风险
 
     def __init__(
         self,

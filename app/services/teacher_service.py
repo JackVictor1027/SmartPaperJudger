@@ -193,7 +193,7 @@ class TeacherService:
             return {"error": "请先添加题目后再发布考试"}
 
         result = await self.teacher_create.update_exam(exam_id, {"status": "published"})
-        await self.exam_query.create_student_papers(result["id"], result["class_name"])
+        await self.exam_query.create_student_papers(result[0]["id"], result[0]["class_name"])
         return result
 
     async def delete_exam(self, exam_id: int) -> dict:

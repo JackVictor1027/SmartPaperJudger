@@ -418,36 +418,78 @@ class StudentService:
     async def report_behavior_event(self, student_id: int, sid: str, event_data: dict) -> dict:
         """报告考生行为事件（动态作弊监测）"""
         import importlib
+        from database.base import QueryCondition, QueryOptions
         from .cheating_monitor import get_dynamic_detector
 
         dynamic_detector_mod = importlib.import_module("app.modules.AI-cheating_monitor.dynamic_detector")
         BehaviorEvent = dynamic_detector_mod.BehaviorEvent
 
-        exam_id = event_data.get("exam_id")
+        exam_id_int = event_data.get("exam_id")
         event_type = event_data.get("event_type")
         details = event_data.get("details", "")
 
-        if not exam_id or not event_type:
+        if not exam_id_int or not event_type:
             return {"error": "缺少必要参数"}
+
+        # 将整数 exam_id 转换为字符串格式的 exam_id（如 'E_XXX'）
+        exam_id_str = await self.exam_query.get_exam_id_str(exam_id_int)
+        if not exam_id_str:
+            return {"error": "考试不存在"}
 
         detector = get_dynamic_detector()
         if detector:
             event = BehaviorEvent(
-                student_id=student_id, exam_id=exam_id,
+                student_id=student_id, exam_id=exam_id_str,
                 event_type=event_type, timestamp=datetime.now(), details=details,
             )
             result = detector.record_event(event)
 
             if result:
                 try:
-                    await self.cheating_query.insert_cheating_record({
-                        "exam_id": result.exam_id,
-                        "student_id": str(sid),
-                        "capture_time": result.detected_at,
-                        "description": result.description,
-                        "punishment": "待教师审核",
-                        "report_url": result.details,
-                    })
+                    # 对于 no_face 事件，检查是否已存在记录
+                    if result.event_type == "no_face":
+                        existing_record = await self.cheating_query.select_one(
+                            "cheating_record",
+                            QueryOptions(conditions=[
+                                QueryCondition(field="exam_id", value=exam_id_str),
+                                QueryCondition(field="student_id", value=str(sid)),
+                                QueryCondition(field="description", operator="LIKE", value="%摄像头未检测到人脸%"),
+                            ])
+                        )
+
+                        record_data = {
+                            "exam_id": result.exam_id,
+                            "student_id": str(sid),
+                            "capture_time": result.detected_at,
+                            "description": result.description,
+                            "punishment": "待教师审核",
+                            "report_url": result.details,
+                        }
+
+                        if existing_record:
+                            # 更新已存在的记录
+                            await self.cheating_query.update(
+                                "cheating_record",
+                                record_data,
+                                QueryOptions(conditions=[
+                                    QueryCondition(field="id", value=existing_record["id"]),
+                                ])
+                            )
+                            logger.info(f"更新学生 {sid} 在考试 {exam_id_str} 的 no_face 作弊记录")
+                        else:
+                            # 插入新记录
+                            await self.cheating_query.insert_cheating_record(record_data)
+                            logger.info(f"插入学生 {sid} 在考试 {exam_id_str} 的 no_face 作弊记录")
+                    else:
+                        # 其他事件类型直接插入
+                        await self.cheating_query.insert_cheating_record({
+                            "exam_id": result.exam_id,
+                            "student_id": str(sid),
+                            "capture_time": result.detected_at,
+                            "description": result.description,
+                            "punishment": "待教师审核",
+                            "report_url": result.details,
+                        })
                 except Exception as e:
                     logger.error(f"记录动态监测结果失败: {e}")
 
