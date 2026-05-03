@@ -11,7 +11,7 @@ from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database.dao import TeacherQuery, TeacherCreate, ExamQuery, CheatingQuery
+from database.dao import TeacherQuery, TeacherCreate, ExamQuery, CheatingQuery, StudentQuery
 from app.services.ai_grader import (
     grade_description_question, grade_programming_question, AIGradingResult,
 )
@@ -428,9 +428,19 @@ class TeacherService:
         if not record:
             return {"error": "作弊记录不存在"}
 
+        # cheating_record.student_id 可能是学号字符串，需映射为学生主键
+        cheating_key = str(record["student_id"])
+        sq = StudentQuery(self.session)
+        st_row = await sq.find_by_sid(cheating_key)
+        if not st_row and cheating_key.isdigit():
+            st_row = await sq.find_by_id(int(cheating_key))
+        if not st_row:
+            return {"error": "无法关联到学生记录"}
+        student_pk = st_row["id"]
+
         # 检查该学生的申诉当前状态
         existing_appeal = await self.cheating_query.get_appeal_by_student_exam(
-            record["exam_id"], record["student_id"]
+            record["exam_id"], student_pk
         )
         if not existing_appeal:
             return {"error": "该学生尚未提交申诉"}
