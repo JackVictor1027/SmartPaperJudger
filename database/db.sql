@@ -160,6 +160,7 @@ CREATE TABLE cheating_record (
     exam_id VARCHAR(50) NOT NULL,
     student_id INT NOT NULL,
     capture_time TIMESTAMP NOT NULL,
+    question_stem TEXT,
     description TEXT NOT NULL,
     punishment VARCHAR(100),
     report_url VARCHAR(255),
@@ -167,7 +168,9 @@ CREATE TABLE cheating_record (
     FOREIGN KEY (student_id) REFERENCES student(id) ON DELETE CASCADE
 );
 
+ALTER TABLE cheating_record ADD COLUMN question_stem TEXT;
 COMMENT ON COLUMN cheating_record.capture_time IS '捕捉时间';
+COMMENT ON COLUMN cheating_record.question_stem IS '涉嫌作弊的题目题干';
 COMMENT ON COLUMN cheating_record.description IS '作弊描述';
 COMMENT ON COLUMN cheating_record.punishment IS '处罚方式';
 COMMENT ON COLUMN cheating_record.report_url IS '详细报告URL';
@@ -180,7 +183,6 @@ CREATE TABLE appeal_record (
     appeal_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     appeal_status TEXT NOT NULL DEFAULT 'pending' CHECK (appeal_status IN ('pending', 'approved', 'rejected')),
     appeal_text TEXT NOT NULL,
-    proof_img VARCHAR(255),
     FOREIGN KEY (exam_id) REFERENCES exam(exam_id) ON DELETE CASCADE,
     FOREIGN KEY (student_id) REFERENCES student(id) ON DELETE CASCADE
 );

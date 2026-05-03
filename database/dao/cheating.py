@@ -59,6 +59,7 @@ class CheatingQuery(BaseQuery):
                 cr.exam_id,
                 cr.student_id,
                 cr.capture_time,
+                cr.question_stem,
                 cr.description,
                 cr.punishment,
                 cr.report_url,
@@ -95,6 +96,7 @@ class CheatingQuery(BaseQuery):
                 "student_name": row["student_name"] or "",
                 "student_sid": row["student_sid"] or "",
                 "type": self._extract_risk_level(row["description"]),
+                "question_stem": row["question_stem"] or "",
                 "description": row["description"] or "",
                 "evidence": row["report_url"] or "",
                 "detected_at": str(row["capture_time"]) if row["capture_time"] else "",
@@ -121,6 +123,7 @@ class CheatingQuery(BaseQuery):
                 cr.exam_id,
                 cr.student_id,
                 cr.capture_time,
+                cr.question_stem,
                 cr.description,
                 cr.punishment,
                 cr.report_url,
@@ -139,6 +142,7 @@ class CheatingQuery(BaseQuery):
             LEFT JOIN appeal_record ar ON ar.exam_id = cr.exam_id
                 AND ar.student_id = s.id
             WHERE cr.student_id::text = :student_id
+              AND (ar.appeal_status IS NULL OR ar.appeal_status != 'approved')
             ORDER BY cr.capture_time DESC
         """
         rows = await self.execute(sql, {"student_id": str(student_id)}, fetch="all")  # 转换为字符串以匹配数据库 VARCHAR 类型
@@ -153,6 +157,7 @@ class CheatingQuery(BaseQuery):
                 "student_name": row["student_name"] or "",
                 "student_sid": row["student_sid"] or "",
                 "type": self._extract_risk_level(row["description"]),
+                "question_stem": row["question_stem"] or "",
                 "description": row["description"] or "",
                 "evidence": row["report_url"] or "",
                 "detected_at": str(row["capture_time"]) if row["capture_time"] else "",
@@ -240,16 +245,6 @@ class CheatingQuery(BaseQuery):
                 QueryCondition(field="student_id", value=appeal_student_pk),
             ]),
         )
-
-        # 删除作弊记录时按表中实际存储的键（sid 或旧数据中的 id 文本）
-        if approved:
-            await self.delete(
-                "cheating_record",
-                QueryOptions(conditions=[
-                    QueryCondition(field="exam_id", value=exam_id),
-                    QueryCondition(field="student_id", value=cheating_key),
-                ]),
-            )
 
         return True
 

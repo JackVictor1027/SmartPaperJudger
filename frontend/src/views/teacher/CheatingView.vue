@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Plus, Delete, View } from '@element-plus/icons-vue'
 import { teacherApi } from '@/api/modules/teacher'
@@ -27,6 +27,16 @@ const examOptions = ref<ExamOption[]>([])
 // 详情对话框
 const detailDialogVisible = ref(false)
 const currentRecord = ref<CheatingRecord | null>(null)
+
+// 获取格式化的题干（用于表格显示）
+const getQuestionPreview = (record: CheatingRecord) => {
+  if (record.question_stem) {
+    return record.question_stem.length > 30
+      ? record.question_stem.substring(0, 30) + '...'
+      : record.question_stem
+  }
+  return '未知题目'
+}
 
 const fetchExams = async () =>{
   try {
@@ -164,6 +174,57 @@ const getRiskText = (type: string) => {
   return riskMap[type] || type
 }
 
+// 申诉状态文本（教师端）
+const getAppealStatusText = (record: CheatingRecord) => {
+  if (!record.appealed) return '未申诉'
+  const statusMap: Record<string, string> = {
+    pending: '申诉中',
+    approved: '接受申诉',
+    rejected: '驳回申诉'
+  }
+  return statusMap[record.appeal_status || 'pending'] || '未知'
+}
+
+// 申诉状态标签类型
+const getAppealStatusType = (record: CheatingRecord) => {
+  if (!record.appealed) return 'info'
+  const typeMap: Record<string, string> = {
+    pending: 'warning',
+    approved: 'success',
+    rejected: 'danger'
+  }
+  return typeMap[record.appeal_status || 'pending'] || 'info'
+}
+
+// 是否可以处理申诉（有申诉且未被通过）
+const canProcessAppeal = (record: CheatingRecord) => {
+  return record.appealed && record.appeal_status !== 'approved'
+}
+
+// 教师在表格中直接处理申诉
+const handleTableAppeal = async (record: CheatingRecord, approved: boolean) => {
+  const action = approved ? '接受' : '驳回'
+  try {
+    await ElMessageBox.confirm(
+      `确定要${action}该学生的作弊申诉吗？`,
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    const reason = approved ? '申诉通过，经核实为误判' : '申诉驳回，维持原判'
+    await teacherApi.handleAppeal(record.id, approved, reason)
+    ElMessage.success(approved ? '已接受申诉' : '已驳回申诉')
+    fetchRecords()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('操作失败')
+    }
+  }
+}
+
 onMounted(() => {
   fetchExams()
   fetchRecords()
@@ -178,9 +239,6 @@ onMounted(() => {
       <div class="header-actions">
         <el-button type="primary" :icon="Search" @click="handleSearch">
           查询
-        </el-button>
-        <el-button type="primary" :icon="Plus" @click="handleAdd">
-          新增
         </el-button>
       </div>
     </div>
@@ -220,9 +278,12 @@ onMounted(() => {
         :data="records"
         stripe
       >
-        <el-table-column prop="type" label="考试名称/类型" min-width="180">
+        <el-table-column label="考试名称/题目" min-width="200">
           <template #default="{ row }">
-            {{ row.description || row.type }}
+            <div class="exam-question-cell">
+              <div class="exam-title">{{ row.exam_title }}</div>
+              <div class="question-preview">{{ getQuestionPreview(row) }}</div>
+            </div>
           </template>
         </el-table-column>
         <el-table-column prop="student_id" label="考生ID" width="100" />
@@ -240,11 +301,12 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="申诉状态" width="100">
           <template #default="{ row }">
-            <el-tag v-if="row.appealed" type="warning">已申诉</el-tag>
-            <el-tag v-else type="info">未申诉</el-tag>
+            <el-tag :type="getAppealStatusType(row)" size="small">
+              {{ getAppealStatusText(row) }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
             <el-button
               type="primary"
@@ -254,6 +316,24 @@ onMounted(() => {
               @click="viewDetail(row)"
             >
               详情
+            </el-button>
+            <el-button
+              v-if="canProcessAppeal(row)"
+              type="success"
+              size="small"
+              link
+              @click="handleTableAppeal(row, true)"
+            >
+              接受
+            </el-button>
+            <el-button
+              v-if="canProcessAppeal(row)"
+              type="warning"
+              size="small"
+              link
+              @click="handleTableAppeal(row, false)"
+            >
+              驳回
             </el-button>
             <el-button
               type="danger"
@@ -284,7 +364,7 @@ onMounted(() => {
     <el-dialog
       v-model="detailDialogVisible"
       title="作弊记录详情"
-      width="500px"
+      width="600px"
     >
       <div v-if="currentRecord" class="detail-content">
         <el-descriptions :column="1" border>
@@ -299,23 +379,41 @@ onMounted(() => {
           <el-descriptions-item label="检测时间">
             {{ formatTime(currentRecord.detected_at) }}
           </el-descriptions-item>
-          <el-descriptions-item label="详细描述">
-            {{ currentRecord.description || '无详细描述' }}
-          </el-descriptions-item>
+        </el-descriptions>
+
+        <!-- 题目信息 -->
+        <div v-if="currentRecord.question_stem" class="question-section">
+          <div class="section-title">嫌疑题目：</div>
+          <div class="question-content">
+            {{ currentRecord.question_stem }}
+          </div>
+        </div>
+
+        <!-- 详细描述 -->
+        <div class="description-section">
+          <div class="section-title">详细描述：</div>
+          <div class="description-content">
+            {{ currentRecord.description }}
+          </div>
+        </div>
+
+        <!-- 申诉状态 -->
+        <el-descriptions :column="1" border class="mt-3">
           <el-descriptions-item label="申诉状态">
-            <el-tag v-if="currentRecord.appealed" type="warning">已申诉</el-tag>
-            <el-tag v-else type="info">未申诉</el-tag>
+            <el-tag :type="getAppealStatusType(currentRecord)" size="small">
+              {{ getAppealStatusText(currentRecord) }}
+            </el-tag>
           </el-descriptions-item>
         </el-descriptions>
 
-        <!-- 证据展示 -->
-        <div v-if="currentRecord.evidence" class="evidence-section">
-          <div class="evidence-title">证据材料：</div>
-          <div class="evidence-content">{{ currentRecord.evidence }}</div>
+        <!-- 申诉理由 -->
+        <div v-if="currentRecord.appealed && currentRecord.appeal_text" class="appeal-section">
+          <div class="appeal-title">申诉理由：</div>
+          <div class="appeal-content">{{ currentRecord.appeal_text }}</div>
         </div>
       </div>
 
-      <template #footer v-if="currentRecord && currentRecord.appealed">
+      <template #footer v-if="currentRecord && canProcessAppeal(currentRecord)">
         <el-button @click="handleAppeal(false)" type="danger">驳回申诉</el-button>
         <el-button @click="handleAppeal(true)" type="success">通过申诉</el-button>
       </template>
@@ -367,25 +465,92 @@ onMounted(() => {
   margin-top: 20px;
 }
 
+/* 表格中的题目预览样式 */
+.exam-question-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exam-title {
+  font-size: 14px;
+  color: #606266;
+  font-weight: 500;
+}
+
+.question-preview {
+  font-size: 13px;
+  color: #909399;
+  font-style: italic;
+}
+
 .detail-content {
   padding: 10px 0;
 }
 
-.evidence-section {
+.mt-3 {
+  margin-top: 20px;
+}
+
+/* 题目信息区域 */
+.question-section {
   margin-top: 20px;
   padding: 15px;
-  background: #f5f7fa;
+  background: #f0f9ff;
+  border-left: 4px solid #409eff;
   border-radius: 4px;
 }
 
-.evidence-title {
+.section-title {
   font-size: 14px;
-  font-weight: 500;
-  color: #606266;
+  font-weight: 600;
+  color: #409eff;
   margin-bottom: 10px;
 }
 
-.evidence-content {
+.question-content {
+  font-size: 15px;
+  color: #303133;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+/* 详细描述区域 */
+.description-section {
+  margin-top: 20px;
+  padding: 15px;
+  background: #fef0f0;
+  border-left: 4px solid #f56c6c;
+  border-radius: 4px;
+}
+
+.description-section .section-title {
+  color: #f56c6c;
+}
+
+.description-content {
+  font-size: 14px;
+  color: #303133;
+  line-height: 1.6;
+}
+
+/* 申诉理由 */
+.appeal-section {
+  margin-top: 20px;
+  padding: 15px;
+  background: #f0f9eb;
+  border-left: 4px solid #67c23a;
+  border-radius: 4px;
+}
+
+.appeal-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #67c23a;
+  margin-bottom: 10px;
+}
+
+.appeal-content {
   font-size: 14px;
   color: #303133;
   line-height: 1.6;

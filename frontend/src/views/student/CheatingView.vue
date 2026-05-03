@@ -8,9 +8,20 @@ import type { CheatingRecord } from '@/types'
 const records = ref<CheatingRecord[]>([])
 const loading = ref(false)
 const appealDialogVisible = ref(false)
+const detailDialogVisible = ref(false)
 const currentRecord = ref<CheatingRecord | null>(null)
 const appealReason = ref('')
 const submitting = ref(false)
+
+// 获取格式化的题干（用于表格显示）
+const getQuestionPreview = (record: CheatingRecord) => {
+  if (record.question_stem) {
+    return record.question_stem.length > 30
+      ? record.question_stem.substring(0, 30) + '...'
+      : record.question_stem
+  }
+  return '未知题目'
+}
 
 // 获取作弊记录列表
 const fetchRecords = async () => {
@@ -42,7 +53,7 @@ const getAppealStatusText = (record: CheatingRecord) => {
   if (!record.appealed) {
     return '未申诉'
   }
-  if (!record.appeal_status) {
+  if (!record.appeal_status || record.appeal_status === 'pending') {
     return '申诉中'
   }
   const statusMap: Record<string, string> = {
@@ -81,6 +92,12 @@ const getAppealStatusType = (record: CheatingRecord) => {
   return 'danger'
 }
 
+// 查看详情
+const viewDetail = (record: CheatingRecord) => {
+  currentRecord.value = record
+  detailDialogVisible.value = true
+}
+
 // 查看证据
 const viewEvidence = (record: CheatingRecord) => {
   if (record.evidence) {
@@ -92,7 +109,7 @@ const viewEvidence = (record: CheatingRecord) => {
 
 // 打开申诉对话框
 const openAppealDialog = (record: CheatingRecord) => {
-  if (record.appealed) {
+  if (record.appealed && record.appeal_status !== 'rejected') {
     ElMessage.info('您已经提交过申诉，请等待处理结果')
     return
   }
@@ -122,9 +139,9 @@ const submitAppeal = async () => {
   }
 }
 
-// 是否可以申诉
+// 是否可以申诉（未申诉或申诉被驳回时可申诉）
 const canAppeal = (record: CheatingRecord) => {
-  return !record.appealed
+  return !record.appealed || record.appeal_status === 'rejected'
 }
 
 onMounted(() => {
@@ -148,11 +165,15 @@ onMounted(() => {
         class="records-table"
         :empty-text="'暂无作弊记录'"
       >
-        <el-table-column prop="exam_title" label="考试名称" min-width="150" />
-        <el-table-column prop="type" label="作弊类型" width="150" />
-        <el-table-column prop="description" label="作弊描述" width="150" >
-
+        <el-table-column label="考试名称/题目" min-width="200">
+          <template #default="{ row }">
+            <div class="exam-question-cell">
+              <div class="exam-title">{{ row.exam_title }}</div>
+              <div class="question-preview">{{ getQuestionPreview(row) }}</div>
+            </div>
+          </template>
         </el-table-column>
+        <el-table-column prop="type" label="作弊类型" width="120" />
         <el-table-column label="检测时间" width="180">
           <template #default="{ row }">
             {{ formatTime(row.detected_at) }}
@@ -165,16 +186,16 @@ onMounted(() => {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <div class="action-buttons">
               <el-button
                 type="primary"
                 size="small"
                 :icon="View"
-                @click="viewEvidence(row)"
+                @click="viewDetail(row)"
               >
-                查看证据
+                详情
               </el-button>
               <el-button
                 v-if="canAppeal(row)"
@@ -189,6 +210,62 @@ onMounted(() => {
         </el-table-column>
       </el-table>
     </el-card>
+
+    <!-- 详情对话框 -->
+    <el-dialog
+      v-model="detailDialogVisible"
+      title="作弊记录详情"
+      width="600px"
+    >
+      <div v-if="currentRecord" class="detail-content">
+        <!-- 基本信息 -->
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="考试名称">
+            {{ currentRecord.exam_title }}
+          </el-descriptions-item>
+          <el-descriptions-item label="作弊类型">
+            <el-tag :type="getAppealStatusType(currentRecord)">
+              {{ currentRecord.type === 'high' ? '高风险' : currentRecord.type === 'medium' ? '中风险' : '低风险' }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="检测时间">
+            {{ formatTime(currentRecord.detected_at) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="申诉状态">
+            <el-tag :type="getAppealStatusType(currentRecord)" size="small">
+              {{ getAppealStatusText(currentRecord) }}
+            </el-tag>
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <!-- 题目信息 -->
+        <div v-if="currentRecord.question_stem" class="question-section">
+          <div class="section-title">嫌疑题目：</div>
+          <div class="question-content">
+            {{ currentRecord.question_stem }}
+          </div>
+        </div>
+
+        <!-- 详细描述 -->
+        <div class="description-section">
+          <div class="section-title">详细描述：</div>
+          <div class="description-content">
+            {{ currentRecord.description }}
+          </div>
+        </div>
+      </div>
+
+      <template #footer>
+        <el-button @click="detailDialogVisible = false">关闭</el-button>
+        <el-button
+          v-if="canAppeal(currentRecord)"
+          type="warning"
+          @click="detailDialogVisible = false; openAppealDialog(currentRecord)"
+        >
+          提交申诉
+        </el-button>
+      </template>
+    </el-dialog>
 
     <!-- 申诉对话框 -->
     <el-dialog
@@ -292,6 +369,94 @@ onMounted(() => {
 .action-buttons {
   display: flex;
   gap: 8px;
+}
+
+/* 表格中的题目预览样式 */
+.exam-question-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exam-title {
+  font-size: 14px;
+  color: #606266;
+  font-weight: 500;
+}
+
+.question-preview {
+  font-size: 13px;
+  color: #909399;
+  font-style: italic;
+}
+
+/* 详情对话框样式 */
+.detail-content {
+  padding: 10px 0;
+}
+
+/* 题目信息区域 */
+.question-section {
+  margin-top: 20px;
+  padding: 15px;
+  background: #f0f9ff;
+  border-left: 4px solid #409eff;
+  border-radius: 4px;
+}
+
+.section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #409eff;
+  margin-bottom: 10px;
+}
+
+.question-content {
+  font-size: 15px;
+  color: #303133;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+/* 详细描述区域 */
+.description-section {
+  margin-top: 20px;
+  padding: 15px;
+  background: #fef0f0;
+  border-left: 4px solid #f56c6c;
+  border-radius: 4px;
+}
+
+.description-section .section-title {
+  color: #f56c6c;
+}
+
+.description-content {
+  font-size: 14px;
+  color: #303133;
+  line-height: 1.6;
+}
+
+/* 证据材料 */
+.evidence-section {
+  margin-top: 20px;
+  padding: 15px;
+  background: #f5f7fa;
+  border-radius: 4px;
+}
+
+.evidence-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #606266;
+  margin-bottom: 10px;
+}
+
+.evidence-content {
+  font-size: 14px;
+  color: #303133;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 /* 自定义滚动条 */

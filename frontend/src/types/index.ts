@@ -134,11 +134,13 @@ export interface CheatingRecord {
   exam_title?: string
   student_id: string
   type: string
+  question_stem?: string
   description: string
   evidence?: string
   detected_at: string
   appealed: boolean
   appeal_status?: 'pending' | 'approved' | 'rejected'
+  appeal_text?: string
 }
 
 // 申诉记录
