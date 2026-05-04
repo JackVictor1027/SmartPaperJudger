@@ -111,7 +111,7 @@ onMounted(() => {
     <el-card shadow="hover" class="exams-card">
       <template #header>
         <div class="card-header">
-          <span class="card-title">可参加的考试</span>
+          <span class="card-title">最近考试</span>
           <el-button type="primary" @click="$router.push('/student/exams')">
             查看全部
           </el-button>
