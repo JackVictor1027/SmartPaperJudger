@@ -1,0 +1,210 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/29.3.0 Chrome/140.0.7339.249 Electron/38.7.2 Safari/537.36" version="29.3.0">
+  <diagram name="第 1 页" id="rSNtmn6frLq53Fr2gLr4">
+    <mxGraphModel dx="868" dy="522" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-6" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="Python课程考试自动判卷系统的设计与实现" vertex="1">
+          <mxGeometry height="40" width="269" x="290" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-16" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-12">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="150" y="320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-17" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-13">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-18" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-20" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-21" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-15">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="教师端" vertex="1">
+          <mxGeometry height="40" width="90" x="105" y="240" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-27" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-24">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-28" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-23">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-29" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-25">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-30" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-22">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-31" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-26">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-4" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="学生端" vertex="1">
+          <mxGeometry height="40" width="90" x="380" y="240" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-37" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-33">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-38" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-34">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-39" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-32">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-40" edge="1" parent="1" source="Rz24L43wA7IqNpdW-aoW-5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;endArrow=none;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-36">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-5" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="系统核心服务" vertex="1">
+          <mxGeometry height="40" width="90" x="655" y="240" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-7" edge="1" parent="1" style="endArrow=none;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-3" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="425" y="220" as="sourcePoint" />
+            <mxPoint x="275" y="240" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-8" edge="1" parent="1" style="endArrow=none;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;edgeStyle=orthogonalEdgeStyle;endFill=0;" target="Rz24L43wA7IqNpdW-aoW-5" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="425" y="220" as="sourcePoint" />
+            <mxPoint x="565" y="320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-10" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="题目管理模块" vertex="1">
+          <mxGeometry height="151" width="20" x="60" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-11" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="考试管理模块" vertex="1">
+          <mxGeometry height="151" width="20" x="100" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-12" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="阅卷管理模块" vertex="1">
+          <mxGeometry height="151" width="20" x="140" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-13" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="成绩管理模块" vertex="1">
+          <mxGeometry height="151" width="20" x="180" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-15" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="作弊监测与申诉处理" vertex="1">
+          <mxGeometry height="151" width="20" x="220" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-22" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="考试参与模块" vertex="1">
+          <mxGeometry height="149" width="20" x="333.5" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-23" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="考试回顾模块" vertex="1">
+          <mxGeometry height="151" width="20" x="373.5" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-24" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="个性化反馈模块" vertex="1">
+          <mxGeometry height="151" width="20" x="415" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-25" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="作弊记录模块" vertex="1">
+          <mxGeometry height="151" width="20" x="456.5" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-26" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="AI助教模块" vertex="1">
+          <mxGeometry height="151" width="20" x="498.5" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-32" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="AI智能评分引擎" vertex="1">
+          <mxGeometry height="151" width="20" x="617" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-33" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="作弊检测&lt;div&gt;引擎&lt;/div&gt;" vertex="1">
+          <mxGeometry height="151" width="20" x="664" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-34" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="考试状态管理服务" vertex="1">
+          <mxGeometry height="151" width="20" x="717" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-36" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="反馈生成服务" vertex="1">
+          <mxGeometry height="151" width="20" x="767" y="329" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-47" edge="1" parent="1" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="Rz24L43wA7IqNpdW-aoW-42">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="217" y="680" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-48" edge="1" parent="1" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="Rz24L43wA7IqNpdW-aoW-43">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="219" y="680" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-49" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="221" y="680" as="sourcePoint" />
+            <mxPoint x="413" y="680" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-50" edge="1" parent="1" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="Rz24L43wA7IqNpdW-aoW-45">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="221" y="680" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-41" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" value="教师" vertex="1">
+          <mxGeometry height="60" width="30" x="180" y="650" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-42" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="题目管理模块" vertex="1">
+          <mxGeometry height="44" width="120" x="294" y="552" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-43" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="考试管理模块" vertex="1">
+          <mxGeometry height="44" width="120" x="348" y="606" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-44" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="阅卷管理模块" vertex="1">
+          <mxGeometry height="44" width="120" x="414" y="658" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-45" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="成绩管理模块" vertex="1">
+          <mxGeometry height="44" width="120" x="350" y="712" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-46" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="作弊监测与申诉处理" vertex="1">
+          <mxGeometry height="44" width="120" x="280" y="767" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-51" edge="1" parent="1" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.004;entryY=0.306;entryDx=0;entryDy=0;entryPerimeter=0;" target="Rz24L43wA7IqNpdW-aoW-46">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="216" y="680" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-58" edge="1" parent="1" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="Rz24L43wA7IqNpdW-aoW-53">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="229" y="974" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-60" edge="1" parent="1" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="Rz24L43wA7IqNpdW-aoW-55">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="229" y="976" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-62" edge="1" parent="1" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="Rz24L43wA7IqNpdW-aoW-57">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="228" y="975" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-52" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" value="学生" vertex="1">
+          <mxGeometry height="60" width="30" x="182" y="949" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-53" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="考试参与模块" vertex="1">
+          <mxGeometry height="44" width="120" x="331" y="870" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-54" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="考试回顾模块" vertex="1">
+          <mxGeometry height="44" width="120" x="412" y="916" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-55" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="个性化反馈模块" vertex="1">
+          <mxGeometry height="44" width="120" x="451" y="972" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-56" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="作弊记录模块" vertex="1">
+          <mxGeometry height="44" width="120" x="420" y="1021" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-57" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="AI助教模块" vertex="1">
+          <mxGeometry height="44" width="120" x="310" y="1050" as="geometry" />
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-59" edge="1" parent="1" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.037;entryY=0.595;entryDx=0;entryDy=0;entryPerimeter=0;" target="Rz24L43wA7IqNpdW-aoW-54">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="232" y="975" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Rz24L43wA7IqNpdW-aoW-61" edge="1" parent="1" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=-0.009;entryY=0.423;entryDx=0;entryDy=0;entryPerimeter=0;" target="Rz24L43wA7IqNpdW-aoW-56">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="226" y="975" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
