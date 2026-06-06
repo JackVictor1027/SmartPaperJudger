@@ -18,7 +18,7 @@ env/
 
 # Project specific
 后端API.yaml
-tests
+temp
 test_main.http
 config.md
 
@@ -48,10 +48,11 @@ AI阅卷模块测试总结.md
 # Windows reserved device names
 nul
 
-# test
-tests
-test_main.http
-tests/img.png
-报错信息.md
-需求描述文档.md
+# Development journals
+mind/
+
+# Generated package metadata
+*.egg-info/
+
+# assets (generated PDF feedback reports)
 assets

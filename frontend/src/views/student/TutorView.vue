@@ -3,6 +3,7 @@ import { ref, onMounted, nextTick, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ChatDotRound } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
+import { request } from '@/api/client'
 import type { Message } from '@/types'
 import MarkdownIt from 'markdown-it'
 
@@ -66,34 +67,19 @@ const sendMessage = async () => {
   await nextTick()
   scrollToBottom()
 
-  // 发送到AI API
+  // 通过后端代理发送到 AI API（不直接暴露 API Key）
   sending.value = true
   try {
-    // 调用阿里云通义千问API
-    const response = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer YOUR_DASHSCOPE_API_KEY'
-      },
-      body: JSON.stringify({
-        model: 'qwen3.5-flash',
-        messages: [
-          { role: 'system', content: '你是一位专业的学习助教，擅长帮助学生解答学习中遇到的各种问题。请用简洁、友好的语言回答问题，并在适当的时候提供详细的解释。' },
-          ...messages.value.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({
-            role: m.role,
-            content: m.content
-          }))
-        ]
-      })
-    })
+    const chatMessages = messages.value
+      .filter(m => m.role === 'user' || m.role === 'assistant')
+      .map(m => ({ role: m.role, content: m.content }))
 
-    if (!response.ok) {
-      throw new Error(`API请求失败: ${response.status}`)
-    }
+    const result = await request.post<{ code: number; data: { role: string; content: string } }>(
+      '/student/tutor/chat',
+      { messages: chatMessages }
+    )
 
-    const data = await response.json()
-    const aiContent = data.choices[0]?.message?.content || '抱歉，我暂时无法回答这个问题。'
+    const aiContent = result.data?.content || '抱歉，我暂时无法回答这个问题。'
 
     // 添加 AI 回复
     const aiMessage: Message = {
