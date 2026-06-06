@@ -11,7 +11,7 @@ Smart Paper Judger NLP
 """
 
 __version__ = "0.1.0"
-__author__ = "Your Name"
+__author__ = "JackVictor1027"
 
 # 导出主要接口
 from smart_paper_judger_nlp.core.grader import PaperGrader

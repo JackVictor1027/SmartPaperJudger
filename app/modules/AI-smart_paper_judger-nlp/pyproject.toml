@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "MIT"}
 authors = [
-    {name = "Your Name", email = "your.email@example.com"}
+    {name = "JackVictor1027", email = "jackvictor1027@users.noreply.github.com"}
 ]
 keywords = ["NLP", "grading", "education", "BERT", "code-analysis"]
 classifiers = [
@@ -50,9 +50,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourusername/smart-paper-judger-nlp"
-Repository = "https://github.com/yourusername/smart-paper-judger-nlp"
-Documentation = "https://github.com/yourusername/smart-paper-judger-nlp/blob/main/doc/README.md"
+Homepage = "https://github.com/JackVictor1027/smart-paper-judger-nlp"
+Repository = "https://github.com/JackVictor1027/smart-paper-judger-nlp"
+Documentation = "https://github.com/JackVictor1027/smart-paper-judger-nlp/blob/main/doc/README.md"
 
 [tool.setuptools.packages.find]
 where = ["."]
